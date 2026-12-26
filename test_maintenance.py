@@ -73,13 +73,13 @@ class Maintenance(unittest.TestCase):
             }
             (Path(tmp) / "app.py").write_text("# old")
             with (
-                patch.object(updater, "plan", return_value=("rev", files)),
+                patch.object(updater, "plan", return_value=("f" * 40, files)),
                 patch.object(updater, "fetch", return_value=data),
                 patch.object(
                     updater.subprocess, "run", side_effect=RuntimeError("failed")
                 ),
             ):
                 with self.assertRaises(RuntimeError):
-                    updater.install("rev")
+                    updater.install("f" * 40)
             self.assertEqual((Path(tmp) / "app.py").read_text(), "# old")
             self.assertFalse((Path(tmp) / "requirements.txt").exists())

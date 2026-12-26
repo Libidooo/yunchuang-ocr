@@ -33,6 +33,25 @@ $env:YUNCHUANG_HOME=$PWD.Path; $script=curl.exe -fL --retry 3 -H 'Accept: applic
 curl -fL --retry 3 --max-time 45 -H 'Accept: application/vnd.github.raw+json' https://api.github.com/repos/Libidooo/yunchuang-ocr/contents/install.sh | YUNCHUANG_HOME="$PWD" bash
 ```
 
+如果第一步出现 `403`（GitHub 接口限流），可在同一个文件夹使用备用命令，直接从 GitHub 下载脚本：
+
+<details>
+<summary>备用安装命令</summary>
+
+Windows PowerShell：
+
+```powershell
+$env:YUNCHUANG_HOME=$PWD.Path; $script=curl.exe -fL --retry 3 --max-time 45 https://github.com/Libidooo/yunchuang-ocr/raw/refs/heads/main/install.ps1; if ($LASTEXITCODE -eq 0) { Invoke-Expression ($script -join "`n") }
+```
+
+Mac / Linux：
+
+```bash
+curl -fL --retry 3 --max-time 45 https://github.com/Libidooo/yunchuang-ocr/raw/refs/heads/main/install.sh | YUNCHUANG_HOME="$PWD" bash
+```
+
+</details>
+
 ### 怎么看进度？断网了怎么办？
 
 | 终端阶段 | 正在做什么 | 存放位置 |

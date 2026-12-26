@@ -1,6 +1,8 @@
 """Update only distribution files from one pinned GitHub main revision."""
 
 import hashlib
+import io
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,10 @@ state = {"phase": "idle"}
 checked = 0
 
 
+REPO = "https://github.com/Libidooo/yunchuang-ocr"
+VERSION = ROOT / "revision.txt"
+
+
 def fetch(endpoint, raw=False):
     cmd = [
         "curl",
@@ -32,7 +38,41 @@ def fetch(endpoint, raw=False):
     ]
     if raw:
         cmd += ["-H", "Accept: application/vnd.github.raw+json"]
-    return subprocess.check_output(cmd + [API + endpoint])
+    return subprocess.check_output(
+        cmd + [endpoint if endpoint.startswith(REPO) else API + endpoint]
+    )
+
+
+def remote_revision():
+    refs = fetch(REPO + ".git/info/refs?service=git-upload-pack")
+    match = re.search(rb"([a-f0-9]{40}) refs/heads/main(?:\n|\x00)", refs)
+    if not match:
+        raise ValueError("未找到 main 分支")
+    return match[1].decode()
+
+
+def archive_plan(sha):
+    state["message"] = "正在下载 GitHub 程序包"
+    data = fetch(REPO + "/archive/" + sha + ".zip")
+    changes = {}
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        if z.comment != sha.encode():
+            raise ValueError("程序包与目标提交不符")
+        for item in z.infolist():
+            name = item.filename.partition("/")[2]
+            if not allowed(name):
+                continue
+            content = z.read(item)
+            target = ROOT / name
+            if target.is_symlink() or target.parent.is_symlink():
+                raise ValueError("程序路径含符号链接")
+            if not target.exists() or content != target.read_bytes():
+                changes[name] = dict(
+                    data=content,
+                    sha=blob(content),
+                    mode="100755" if item.external_attr >> 16 & 0o111 else "100644",
+                )
+    return sha, changes
 
 
 def allowed(name):
@@ -73,7 +113,19 @@ def check(force=False):
         ):
             return state
         try:
-            sha, changes = plan()
+            try:
+                sha = remote_revision()
+                if VERSION.is_file() and re.fullmatch(
+                    "[a-f0-9]{40}", VERSION.read_text().strip()
+                ):
+                    changes = VERSION.read_text().strip() != sha
+                else:
+                    try:
+                        sha, changes = plan()
+                    except subprocess.CalledProcessError:
+                        changes = True
+            except (ValueError, subprocess.CalledProcessError):
+                sha, changes = plan()
             state = dict(
                 phase="available" if changes else "current",
                 sha=sha,
@@ -86,14 +138,28 @@ def check(force=False):
 
 
 def install(sha):
-    revision, changes = plan()
-    if revision != sha or not changes or (ROOT / ".git").exists():
+    if not re.fullmatch("[a-f0-9]{40}", sha) or (ROOT / ".git").exists():
+        raise ValueError("版本无效或是开发目录")
+    try:
+        revision, changes = plan()
+    except subprocess.CalledProcessError:
+        revision, changes = archive_plan(sha)
+    if revision != sha:
         raise ValueError("版本已变化，请重新检查更新")
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".yc-stage-") as tmp:
         stage = Path(tmp)
         for name, entry in changes.items():
             state["message"] = "下载 " + name
-            data = fetch("git/blobs/" + entry["sha"], True)
+            if "data" in entry:
+                data = entry["data"]
+            else:
+                try:
+                    data = fetch("git/blobs/" + entry["sha"], True)
+                except subprocess.CalledProcessError:
+                    _, archive = archive_plan(sha)
+                    for key in changes:
+                        changes[key]["data"] = archive[key]["data"]
+                    data = changes[name]["data"]
             if blob(data) != entry["sha"]:
                 raise ValueError("校验失败：" + name)
             if name.endswith(".py"):
@@ -103,6 +169,8 @@ def install(sha):
             file.write_bytes(data)
             if entry["mode"] == "100755":
                 file.chmod(0o755)
+        (stage / "revision.txt").write_text(sha + "\n")
+        changes["revision.txt"] = {}
         backup = Path(tempfile.mkdtemp(prefix=".yc-backup-", dir=ROOT))
         replaced = []
         try:

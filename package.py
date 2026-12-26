@@ -4,6 +4,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 with ZipFile("芸窗-古籍校勘台.zip", "w", ZIP_DEFLATED) as z:
     for name in [
         "README.md",
+        "revision.txt",
         "docs/cover.png",
         "docs/progress.png",
         "docs/section1.png",
