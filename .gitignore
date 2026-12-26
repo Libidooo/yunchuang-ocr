@@ -1,0 +1,15 @@
+.venv/
+library/
+weights/
+__pycache__/
+*.zip
+.DS_Store
+.ruff_cache/
+验收/
+*.pdf
+*.db*
+*.log
+.env*
+*.docx
+*.jsonl
+.tools/
