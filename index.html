@@ -144,7 +144,7 @@ updateBtn.onclick=async()=>{
  try{
   let info=await api('/updates',{sha:updateInfo.sha});
   for(let i=0;i<900;i++){
-   updateBtn.textContent='更新中…';updateBtn.title=info.message||'';
+   updateBtn.textContent=info.message?.startsWith('程序包 ')?info.message:'更新中…';updateBtn.title=info.message||'';
    await new Promise(resolve=>setTimeout(resolve,1500));
    try{
     if((await api('/status')).instance!==old){location.reload();return}

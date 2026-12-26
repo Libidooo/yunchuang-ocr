@@ -34,13 +34,23 @@ def fetch(endpoint, raw=False):
         "--connect-timeout",
         "10",
         "--max-time",
-        "90",
+        "720" if endpoint.endswith(".zip") else "30",
     ]
     if raw:
         cmd += ["-H", "Accept: application/vnd.github.raw+json"]
-    return subprocess.check_output(
-        cmd + [endpoint if endpoint.startswith(REPO) else API + endpoint]
-    )
+    url = endpoint if endpoint.startswith(REPO) else API + endpoint
+    if endpoint.endswith(".zip"):
+        with tempfile.TemporaryDirectory(dir=ROOT, prefix=".yc-stage-") as tmp:
+            path = Path(tmp) / "update.zip"
+            with subprocess.Popen(cmd + ["-o", str(path), url]) as proc:
+                while proc.poll() is None:
+                    if path.exists():
+                        state["message"] = f"程序包 {path.stat().st_size / 1e6:.1f} MB"
+                    time.sleep(0.5)
+                if proc.returncode:
+                    raise RuntimeError("程序包下载失败，请重试")
+            return path.read_bytes()
+    return subprocess.check_output(cmd + [url])
 
 
 def remote_revision():
@@ -115,7 +125,14 @@ def check(force=False):
         try:
             try:
                 sha = remote_revision()
-                if VERSION.is_file() and re.fullmatch(
+                if (ROOT / ".git").exists():
+                    changes = (
+                        subprocess.check_output(
+                            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+                        ).strip()
+                        != sha
+                    )
+                elif VERSION.is_file() and re.fullmatch(
                     "[a-f0-9]{40}", VERSION.read_text().strip()
                 ):
                     changes = VERSION.read_text().strip() != sha
