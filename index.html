@@ -66,7 +66,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <fieldset id="formats"><legend>文件格式</legend><select id="format" aria-label="文件格式"><option value="word">Word 文档（.docx）</option><option value="md">Markdown（.md）</option><option value="jsonl">JSONL 语料</option><option value="review" id="reviewOption">待核清单（.txt）</option><option value="glyphs">生僻字报告（.txt）</option><option value="model">模型原文（.txt）</option><option value="zip">全套 ZIP</option></select></fieldset>
 <fieldset id="orientations"><legend>Word 排版</legend><label><input type="radio" name="orientation" value="vertical" checked>竖排</label><label><input type="radio" name="orientation" value="horizontal">横排</label><label id="both"><input type="radio" name="orientation" value="both">横竖两版</label></fieldset>
 <fieldset id="lineOptions"><legend>书影内换行</legend><label><input type="radio" name="lines" value="keep" checked>保留原换行</label><label><input type="radio" name="lines" value="flow">连续排文</label></fieldset>
-<label id="modelOption"><input type="checkbox" id="includeModel"> 同步下载模型原文（ZIP）</label><p id="fontNotice"><b>Word 字体：</b>自动嵌入字库覆盖的生僻字。如仍见空框，请查生僻字报告，勿改为 〓。</p><p class="muted" id="formatHelp"></p><nav><button id="cancel" class="push">取消</button><a class="primary" download id="confirmDownload">下载整本</a></nav></dialog>
+<label id="modelOption"><input type="checkbox" id="includeModel"> 同步下载模型原文（ZIP）</label><p id="fontNotice"><b>Word 字体：</b>自动嵌入字库覆盖的生僻字。如仍见空框，请查生僻字报告，勿改为 〓。</p><p class="muted" id="formatHelp"></p><nav><button id="cancel" class="push">取消</button><button class="primary" id="confirmDownload">下载整本</button></nav><p id="downloadMessage" role="status" style="color:#932c27"></p></dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
 <nav><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf0" d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z"/><path d="M12 6v14M6 9l2 .3m8 0 2-.3"/></svg><h2 id="guideTitle">使用指南</h2><button class="push" id="closeGuide" aria-label="关闭使用指南" autofocus>×</button></nav>
 <div class="manual"><nav aria-label="指南章节">
@@ -239,6 +239,7 @@ function book(){return books.find(v=>v.id===b)}function stats(){let v=book();$('
 $('scope').textContent=v.done===v.total?`本册共 ${v.total} 幅书影 · 逐幅保存`:`已识别 ${v.done}/${v.total} 幅 · ${v.done?"可下载已识别部分":"等待首幅完成"}`}
 const dialog=$('exportDialog'),format=$('format');
 function updateDownload(){
+ if(downloadRequest)return;
  const current=book(),range=$('range'),ready=current.done===current.total;
  range.options[0].textContent=ready?'当前整本':`本册已识别部分（${current.done}/${current.total} 幅）`;
  range.options[0].disabled=!current.done;
@@ -265,18 +266,53 @@ function updateDownload(){
  const params=new URLSearchParams({initial:dialog.dataset.initial,lines:review||report?'keep':lines,orientation});
  if(partial)params.set('partial','1');
  if(syncModel)params.set('model','1');
- $('confirmDownload').href=`/export/${dialog.dataset.target}/${word?orientation:kind}?${params}`;
+ $('confirmDownload').dataset.url=`/export/${dialog.dataset.target}/${word?orientation:kind}?${params}`;
  $('formatHelp').textContent=model?'按原 PDF 页、位置和书影编号排列，不改变模型分行。':report?'按原 PDF 页、书影和行号列出可能需要扩展字体的字、码位及上下文。':review?'只列出尚未核定的书影。':(zip?'包含 Word、Markdown、JSONL'+(dialog.dataset.initial==='1'?'。':' 和待核清单。'):word?'每幅书影另起一页。':'纯文本不区分横竖排。')+(lines==='flow'?'只合并同一幅内的文字，不跨页。':'保留识别或校订时的分行。');
  if(syncModel)$('formatHelp').textContent+=initial?' 另附模型原文。':' 另附模型原文和保留方向代码的校勘副本。无法对齐的书影会标明并保留原文。';
 }
 function showDownload(){
  $('includeModel').checked=false;
+ $('downloadMessage').textContent='';
  $('exportTitle').textContent='下载校勘稿';
  $('range').value=book().done?'book':'all';$('version').value='saved';format.value='word';
  for(const v of ['vertical','keep'])dialog.querySelector(`[value=${v}]`).checked=true;
  updateDownload();dialog.showModal()
 }
-dialog.onchange=updateDownload;$('cancel').onclick=$('closeDialog').onclick=()=>dialog.close();$('confirmDownload').onclick=e=>{if(dirty&&!$('version').disabled&&$('version').value==='saved'){e.preventDefault();$('edition').textContent='请先关闭弹窗并保存本页。';return}dialog.close()};
+let downloadRequest=null;
+dialog.onchange=()=>{$('downloadMessage').textContent='';updateDownload()};
+$('cancel').onclick=$('closeDialog').onclick=()=>dialog.close();
+dialog.addEventListener('close',()=>downloadRequest?.abort());
+$('confirmDownload').onclick=async()=>{
+ const button=$('confirmDownload'),message=$('downloadMessage');
+ if(downloadRequest)return;
+ if(dirty&&!$('version').disabled&&$('version').value==='saved'){
+  message.textContent='请先关闭弹窗并保存本页。';return
+ }
+ const url=button.dataset.url,controls=[button,...dialog.querySelectorAll('select,input')].filter(el=>!el.disabled);
+ downloadRequest=new AbortController();
+ controls.forEach(el=>el.disabled=true);button.textContent='正在生成…';message.textContent='';
+ try{
+  const response=await fetch(url,{signal:downloadRequest.signal,cache:'no-store'});
+  const type=response.headers.get('Content-Type')||'',disposition=response.headers.get('Content-Disposition')||'';
+  if(!response.ok||type.includes('application/json')&&!type.includes('jsonl')||!/^attachment;/i.test(disposition)){
+   const error=(await response.json().catch(()=>null))?.error;
+   if(response.status===409&&url.includes('partial=1')&&error?.includes('尚无完整识别'))
+    throw Error('后台版本较旧，请保存校稿、重启芸窗并刷新页面，再下载已识别部分。');
+   throw Error(error||'没有收到有效文件，请刷新页面后重试。');
+  }
+  const encoded=disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const name=encoded?decodeURIComponent(encoded[1]):disposition.match(/filename="?([^";]+)/i)?.[1];
+  const file=await response.blob();
+  if(!name||!file.size)throw Error('导出文件为空或缺少文件名，请重试。');
+  const link=document.createElement('a');link.href=URL.createObjectURL(file);link.download=name;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  dialog.close();
+ }catch(e){
+  if(e.name!=='AbortError')message.textContent='下载失败：'+(e instanceof TypeError?'连接中断，请确认芸窗正在运行后重试。':e.message);
+ }finally{
+  downloadRequest=null;controls.forEach(el=>el.disabled=false);updateDownload();
+ }
+};
 $('first').onclick=showDownload;
 function go(id,num,locate=false){if(!safe()){$('page').value=n;return}if(b!==id){b=id;renderShelf()}let v=book();n=Math.max(1,Math.min(num||1,v.total));row=null;$('state').disabled=true;$('state').textContent="";$('redo').disabled=true;$('empty').hidden=true;$('desk').hidden=false;$('title').textContent=v.name;$('page').value=n;$('page').max=v.total;$('count').textContent='/ '+v.total+' 幅';$('prev').disabled=n===1;$('next').disabled=n===v.total;$('full').disabled=true;$('cuts').replaceChildren();$('cutKey').hidden=true;$('pos').textContent='';mirror.replaceChildren();$('list').replaceChildren();$('list').parentElement.scrollTop=0;$('raw').textContent='';setImage();$('paper').parentElement.scrollTo(0,0);text.value='';text.disabled=true;stats();load(locate)}
 async function load(locate=false){let i=++seq,r=await api('/page/'+b+'/'+n);if(i!==seq||dirty)return;row=r;$('pos').textContent=`PDF ${r.meta.source_page||n}/${r.pdf_pages} · ${r.siblings.find(x=>x.n===n)?.position||'整页'}`;$('full').disabled=false;drawCuts();let ok=r.state==='done';$('redo').disabled=!ok;if(ok&&r.error)toast('重识别失败，已保留原稿：'+r.error);$('state').textContent=ok?(r.checked?'已核定':r.priority?'重点未核对':'待核对'):({redo:'重识别排队中',redoing:'正在重新识别',error:'识别失败',running:'识别中',queued:'排队中',paused:'已停止识别'})[r.state];$('state').classList.toggle('priorityState',!!(ok&&!r.checked&&r.priority));text.disabled=!ok;$('state').disabled=!(ok&&!r.checked&&r.priority);$('state').title=$('state').disabled?'':'逐处定位本幅重点文字';text.value=r.text;text.scrollLeft=text.scrollTop=0;showRare();if(locate)locatePriority();text.placeholder=r.error||(r.state==='paused'?'本册已停止识别，点「继续识别」从未完成处接续。':'等待本地模型识别…');const raw=$('raw');raw.replaceChildren();raw.scrollTop=0;
