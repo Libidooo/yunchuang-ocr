@@ -34,8 +34,11 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 .priorityCount,.priorityState{color:#a02225;font-weight:700}.priorityCount{white-space:nowrap;text-decoration:underline;text-underline-offset:2px}#list .structureMarks button{font-size:13px;line-height:1.7;background:#ffe0d5;border:1px solid #c75d53;color:#88282a}
 #stopOCR{background:#ffe0d5;color:#8f2629;font-weight:650}#stopOCR.resume{background:var(--mint);color:var(--ink)}#title{flex:1;min-width:0}#stats{white-space:nowrap}#catalog .bar,#proofing .bar,#modelPanel .bar{line-height:1.5}#shelf{padding-inline:10px;scrollbar-width:thin;scrollbar-gutter:auto}.book{overflow-wrap:anywhere}
 #redo{background:var(--mint);color:var(--ink)}#redoDialog{width:min(620px,94vw);max-height:95vh;overflow:auto}#maskCanvas{display:block;max-width:100%;max-height:52vh;width:auto;margin:8px auto;touch-action:none;cursor:crosshair;border:1px solid #c7beaa}#redoDialog p{line-height:1.55;margin:8px 0}#undoOCR{color:#963a29}
+#updateApp{font-size:13px;white-space:nowrap;padding:6px 9px;background:var(--paper,#fff8e9)}#updateApp.available{background:var(--mint);font-weight:700}
+.swipe{position:relative;overflow:hidden;flex:none;border-radius:10px;isolation:isolate;padding:0 2px 2px 0}.swipe .book{position:relative;width:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .18s;z-index:1}.swipe.revealed .book{transform:translateX(-68px)}.swipe .removeBook{position:absolute;right:2px;top:0;bottom:2px;width:62px;background:#b82e39;color:white;font-weight:bold;box-shadow:none;visibility:hidden}.swipe.revealed .removeBook,.swipe:has(.book[style*="translateX"]) .removeBook{visibility:visible}
+@media(max-width:560px){header .brand,header .spark{display:none}header{gap:6px}#updateApp{font-size:12px;padding:4px}}
 </style>
-<header><svg class="logo" aria-hidden="true" viewBox="0 0 60 54" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="5" width="40" height="36" rx="5" fill="#ffe5a1"/><rect x="14" y="10" width="30" height="23" rx="5" fill="#b6e6cf"/><path d="M23 16v5m12-5v5m-11 3q5 6 10 0" fill="none" stroke-linecap="round"/><path d="M35 37h9"/><rect x="5" y="41" width="48" height="8" rx="3" fill="#fff4da"/><path d="M10 45h17m18 0h3"/><path fill="#fff5a4" d="M51 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg><h1>芸窗</h1><span class="brand">古籍校勘台</span><span class="stripes" aria-hidden="true"></span><span class="spark" aria-hidden="true">✦</span><button id="openGuide" aria-haspopup="dialog"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf0" d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z"/><path d="M12 6v14M6 9l2 .3m8 0 2-.3"/></svg>使用指南</button></header>
+<header><svg class="logo" aria-hidden="true" viewBox="0 0 60 54" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="5" width="40" height="36" rx="5" fill="#ffe5a1"/><rect x="14" y="10" width="30" height="23" rx="5" fill="#b6e6cf"/><path d="M23 16v5m12-5v5m-11 3q5 6 10 0" fill="none" stroke-linecap="round"/><path d="M35 37h9"/><rect x="5" y="41" width="48" height="8" rx="3" fill="#fff4da"/><path d="M10 45h17m18 0h3"/><path fill="#fff5a4" d="M51 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg><h1>芸窗</h1><span class="brand">古籍校勘台</span><span class="stripes" aria-hidden="true"></span><span class="spark" aria-hidden="true">✦</span><button id="updateApp">检查更新</button><button id="openGuide" aria-haspopup="dialog"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf0" d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z"/><path d="M12 6v14M6 9l2 .3m8 0 2-.3"/></svg>使用指南</button></header>
 <main><aside><div class="rail importBox"><h3><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#ffdc84" d="M2 5h8l2 3h10v12H2z"/><path d="M2 10h20"/></svg>导入书影<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></h3><select id="mode"><option value="auto">自动 · 单 / 双 / 四幅</option><option value="quad">四幅 · 上下各先右后左</option><option value="whole">整页识别</option><option value="rtl">对开 · 先右后左</option><option value="ltr">对开 · 先左后右</option></select><input hidden type="file" id="files" accept=".pdf" multiple><button class="primary" onclick="$('files').click()">＋ 批量导入 PDF</button><small id="upload"></small></div><details class="rail" open id="catalog"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf0" d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z"/><path d="M12 6v14M6 9l2 .3m8 0 2-.3"/></svg><span id="total">书目 · 0 册</span></summary><div id="shelf" tabindex="0" aria-label="书目列表"></div></details>
 <details class="rail" open id="proofing"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5" fill="#fff7e5"/><path d="m16 16 6 6M6 10l3 3 5-6"/></svg><span id="issues">本页核对</span></summary><div class="proofBody"><div id="list"></div></div></details>
 <details class="rail" open id="modelPanel"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg>模型原文</summary><pre tabindex="0" aria-label="模型原文与阅读方向" id="raw"></pre></details></aside>
@@ -72,7 +75,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <p><b>③ 逐幅转写。</b>本机使用通古 OCR（jzzh2004/TongGuOCR）识别各幅书影，输出文字和阅读方向标记。左侧「本页核对」下方的「模型原文」保留这些标记，供核查断行和夹注。</p>
 <p><b>④ 生成可校订文本。</b>程序按方向标记断行，结合规则标出部分夹注和印章候选，统一缺字符号，再提示疑字、重复或异常短行。自动标记可能有误，请对照书影判断。</p>
 <p><b>⑤ 保存与导出。</b>原始记录和人工校订分别保留。导出时按书影顺序排版，每幅仍能追溯到上传的 PDF 原页。</p></article>
-<article id="g1" hidden><h3>从一本 PDF 开始</h3><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别标出夹注、印章，或同一幅中红色「重点」超过 20 处，就列入重点核对。恰好 20 处不触发数量条件，「留意」与「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下红色的「重点未核对」可跳到该书首幅重点书影。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。点「继续识别」从未完成的书影接续。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
+<article id="g1" hidden><h3>从一本 PDF 开始</h3><p><b>删除书目：</b>向左拖动书名，露出红色「删除」，点击后再次确认。右滑收起，也可用键盘 ← 展开、Esc 收起。正在识别的书先停止。删除会清除书库副本与整册校对记录，无法撤销，不影响原始文件。</p><p><b>更新工作台：</b>打开网页时自动检查 GitHub main。出现「有可用更新」时，先保存所有页面，停止识别，点击并确认，重启后继续校对。更新不替换书库和权重。离线可照常使用。</p><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别标出夹注、印章，或同一幅中红色「重点」超过 20 处，就列入重点核对。恰好 20 处不触发数量条件，「留意」与「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下红色的「重点未核对」可跳到该书首幅重点书影。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。点「继续识别」从未完成的书影接续。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
 <article id="g2" hidden><h3>先看版心，再看四边</h3><p>「原始书影」显示当前幅的扫描图，标题标明原 PDF 页和分幅位置。展开「检查切分」，在完整原页上看切线是否压住版心、夹注或边栏文字。用「＋」放大、「−」缩小，「适宽」恢复到窗口宽度。</p><figure><div class="sample"><b>2</b><b>1</b><b>4</b><b>3</b></div><span>四幅示例：右上 → 左上 → 右下 → 左下。红框是当前书影，点击其他编号切换。</span></figure><p>收起后继续单幅校对。切分框仅供查看，不能拖动。若整册版式判断有误，可指定正确版式重新导入；原有校订不会自动转移。</p><p>「上一页」「下一页」按书影顺序移动。在中间输入序号跳到指定幅，不是跳到 PDF 页。「下一待校页」跳过已核定的书影。</p></article>
 <article id="g3" hidden><h3>左侧看书影，右侧改文字</h3><p>点击「本页核对」里的疑字定位原文。「夹注 · 数量」「印章 · 数量」分别统计本幅标记。重复点击可依次选中同类标记。颜色从 <em class="tone0">重点</em>、<em class="tone1">留意</em> 到 <em class="tone2">轻微</em> 逐级变浅。「隐藏疑字」关闭色标，「显示疑字」重新打开。</p><p>横排与竖排只改变阅读方向。「恢复原文」会覆盖编辑框，保存后才写入。</p>
 <h4>缺字与字体</h4>
@@ -118,20 +121,87 @@ async function api(url,body){let r=await fetch(url,body?{method:'POST',headers:{
 window.onunhandledrejection=e=>toast(e.reason.message);window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};function safe(){if(dirty){toast('请先保存当前页');return false}return true}
 async function upload(fs){for(let f of fs){$('upload').textContent='导入中 · '+f.name;let d=new FormData();d.append('pdf',f);d.append('mode',$('mode').value);try{await api('/upload',d)}catch(e){alert(f.name+'：'+e.message)}}$('upload').textContent='导入结束';$('files').value='';refresh()}
 $('files').onchange=e=>upload([...e.target.files]);document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();upload([...e.dataTransfer.files])};
+const updateBtn=$('updateApp');
+let updateInfo={}, updating=false, checking=false;
+async function checkVersion(manual=false){
+ if(checking||updating)return;
+ checking=true;
+ try{
+  updateInfo=await api('/updates'+(manual?'?check=1':''));
+  const {phase,sha,message}=updateInfo;
+  updateBtn.classList.toggle('available',phase==='available');
+  updateBtn.textContent=phase==='available'?'↑ 有可用更新':phase==='offline'?'重试检查':'检查更新';
+  updateBtn.title=message||(sha?'GitHub main · '+sha.slice(0,7):'检查新版本');
+  if(manual)toast(message||(phase==='current'?'已是最新版本':'点击「有可用更新」安装'));
+ }catch{updateBtn.title='检查失败，点击重试'}finally{checking=false}
+}
+updateBtn.onclick=async()=>{
+ if(updateInfo.phase!=='available')return checkVersion(true);
+ if(updateInfo.development)return alert('当前是 Git 开发目录，请用 Git 更新，以免覆盖未提交的改动。');
+ if(!safe()||!confirm(`更新到 GitHub main · ${updateInfo.sha.slice(0,7)}？\n工作台会自动重启。书库、校对记录和模型将保留。请先保存其他窗口中的修改。`))return;
+ const old=(await api('/status')).instance;
+ updating=true;updateBtn.disabled=true;document.querySelector('main').inert=true;
+ try{
+  let info=await api('/updates',{sha:updateInfo.sha});
+  for(let i=0;i<900;i++){
+   updateBtn.textContent='更新中…';updateBtn.title=info.message||'';
+   await new Promise(resolve=>setTimeout(resolve,1500));
+   try{
+    if((await api('/status')).instance!==old){location.reload();return}
+    info=await api('/updates');
+   }catch{continue}
+   if(info.phase==='error')throw Error(info.message);
+  }
+  throw Error('更新超时，请查看启动终端');
+ }catch(e){alert(e.message);updating=false;updateBtn.disabled=false;document.querySelector('main').inert=false;checkVersion(true)}
+};
+checkVersion();setInterval(()=>checkVersion(),1800000);
+function swipeBook(wrap,v){
+ const card=wrap.firstElementChild,remove=wrap.lastElementChild;
+ let start=null,drag=false;
+ function reveal(open){wrap.classList.toggle('revealed',open);remove.tabIndex=open?0:-1;card.style.transform=''}
+ card.title='向左拖动或按 ← 显示删除';remove.tabIndex=-1;
+ remove.setAttribute('aria-label','删除 '+v.name);
+ card.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary)return;
+  start={x:e.clientX,y:e.clientY,open:wrap.classList.contains('revealed')};drag=false;
+ };
+ card.onpointermove=e=>{
+  if(!start)return;
+  let dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(!drag&&Math.abs(dy)>Math.max(7,Math.abs(dx))){start=null;return}
+  if(!drag&&Math.abs(dx)<7)return;
+  drag=true;card.setPointerCapture(e.pointerId);card.style.transition='none';
+  card.style.transform=`translateX(${Math.max(-68,Math.min(0,dx-(start.open?68:0)))}px)`;
+ };
+ card.onpointerup=e=>{if(start&&drag){card.style.transition='';reveal(e.clientX-start.x<(start.open?25:-25))}start=null};
+ card.onpointercancel=()=>{card.style.transition='';reveal(!!start?.open);start=null;drag=false};
+ card.onpointerleave=()=>{if(!drag)start=null};
+ card.addEventListener('click',e=>{if(drag||wrap.classList.contains('revealed')){e.stopImmediatePropagation();if(!drag)reveal(false);drag=false}},true);
+ card.onclick=()=>go(v.id,1);
+ wrap.onkeydown=e=>{if(e.key==='ArrowLeft'){e.preventDefault();reveal(true);remove.focus()}if(['Escape','ArrowRight'].includes(e.key)){reveal(false);card.focus()}};
+ remove.onclick=async()=>{
+  if(!safe()||!confirm(`确定删除《${v.name}》？\n将永久删除本机书库中的 PDF 副本、识别结果和校对记录。导入前的原文件不受影响。`))return;
+  await api('/delete/'+v.id,{confirm:v.id});
+  if(b===v.id){location.replace(location.pathname);return}
+  await refresh();toast('已删除书目');
+ };
+}
+document.addEventListener('pointerdown',e=>{for(const w of document.querySelectorAll('.swipe.revealed'))if(!w.contains(e.target)){w.classList.remove('revealed');w.lastElementChild.tabIndex=-1}});
 function renderShelf(){
  const shelf=$('shelf'), old=new Map([...shelf.children].map(el=>[el.dataset.book,el]));
  $('total').textContent='书目 · '+books.length+' 册';
  books.forEach((v,index)=>{
   let el=old.get(v.id);
   if(!el){
-   el=document.createElement('button');el.dataset.book=v.id;
-   el.innerHTML='<span></span><span class="meter" aria-hidden="true"><i></i><i></i></span><small></small><small class="failure"></small>';
-   el.onclick=()=>go(v.id,1);
+   el=document.createElement('div');el.className='swipe';el.dataset.book=v.id;
+   el.innerHTML='<button class="book"><span></span><span class="meter" aria-hidden="true"><i></i><i></i></span><small></small><small class="failure"></small></button><button class="removeBook">删除</button>';
+   swipeBook(el,v);
   }
   old.delete(v.id);
   if(shelf.children[index]!==el)shelf.insertBefore(el,shelf.children[index]||null);
-  el.className='book'+(b===v.id?' active':'');
-  const [name,meter,counts,failure]=el.children;
+  el.firstElementChild.className='book'+(b===v.id?' active':'');
+  const [name,meter,counts,failure]=el.firstElementChild.children;
   name.textContent=v.name;
   const remaining=v.total-v.done-v.failed;
   meter.children[0].style.width=100*v.done/v.total+'%';
@@ -145,7 +215,7 @@ function renderShelf(){
  });
  for(const el of old.values())el.remove();
 }
-async function refresh(){let d=await api('/status');books=d.books;renderShelf();if(!b&&books.length){const params=new URLSearchParams(location.search),chosen=books.find(x=>x.id===params.get('book'));return go(chosen?.id||books[0].id,chosen?parseInt(params.get('leaf')):1)}if(b){stats();if(row&&row.state!='done'&&!dirty)await load()}}
+async function refresh(){if(updating)return;let d=await api('/status');books=d.books;if(b&&!book()){if(!dirty)location.replace(location.pathname);return}renderShelf();if(!b&&books.length){const params=new URLSearchParams(location.search),chosen=books.find(x=>x.id===params.get('book'));return go(chosen?.id||books[0].id,chosen?parseInt(params.get('leaf')):1)}if(b){stats();if(row&&row.state!='done'&&!dirty)await load()}}
 function book(){return books.find(v=>v.id===b)}function stats(){let v=book();$('stats').textContent=`已核定 ${v.checked} / ${v.total} 幅`+(v.redoing?' · 单页重识别中':v.paused?' · 已停止，剩余 '+v.paused+' 幅':v.running?' · 正在识别第 '+v.running+' 幅':'');
  const stop=$('stopOCR');stop.hidden=v.done+v.failed===v.total;stop.textContent=v.paused&&!v.redoing?'继续识别':'停止识别';stop.classList.toggle('resume',!!v.paused&&!v.redoing);$('retry').hidden=!v.failed||!!v.paused;$('first').disabled=!books.some(x=>x.done===x.total);
 $('scope').textContent=v.done===v.total?`本册共 ${v.total} 幅书影 · 逐幅保存`:`已识别 ${v.done}/${v.total} 幅 · 完成后可导出整本`}

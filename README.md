@@ -60,7 +60,8 @@ curl -fL --retry 3 --max-time 45 -H 'Accept: application/vnd.github.raw+json' ht
 
 - **Windows** 双击 `start-windows.bat`，**Mac** 双击 `启动芸窗.command`，**Linux** 在安装目录运行 `.venv/bin/python launch.py`。
 - 首次安装完成后可离线校勘。终端保持打开，关闭网页不会退出；在终端按 `Ctrl+C` 停止服务。
-- 重跑命令只补装，不会更新已有源码。升级前退出并备份 `library/`，替换程序文件，保留 `library/`、`weights/`、`.tools/` 和 `.venv/`，再运行安装命令。
+- **更新**：工作台打开时和每半小时向 GitHub 检查 `main`，不上传书目或文献。也可点「检查更新」。先保存各窗口的修改、停止识别，再点「有可用更新」并确认。程序校验变更文件后自动重启，旧文件备份到 `.yc-backup-*`，不会替换书库和模型。离线时不影响校对。
+- **没有更新按钮的旧版**：退出并备份 `library/`，将新版源码覆盖到原目录，保留 `library/`、`weights/`、`.tools/` 和 `.venv/`，再运行安装命令。Git 开发目录请自行用 Git 更新。
 
 <a id="proof"></a>
 
@@ -90,6 +91,8 @@ curl -fL --retry 3 --max-time 45 -H 'Accept: application/vnd.github.raw+json' ht
 <img src="docs/section3.png" width="100%" alt="03 书库与维护">
 
 ## 书库与数据导出
+
+**删除书目**：鼠标或手指向左拖动书名，点红色「删除」并确认。右滑或点别处可收起。键盘可用 ← 展开、Esc 收起。请先停止该册识别。删除不可撤销，清除本地 PDF 副本、识别和校对记录，不会删除导入前的原件。
 
 - `library/` 包含原 PDF 与 SQLite 校订记录，未加密。退出程序后整体备份，不要公开上传。`weights/` 是模型缓存，不必随书库备份。
 - JSONL 每行对应一幅。`source_page` 是 PDF 实际页序（含封面），`position` 是分幅位置，`n` 是书影序号，与古籍版心、Word 页脚页码不同。`blocks[].raw` 保留方向代码，`spans` 区分正文、夹注和印章。向量化时可先筛选 `checked=true`，再按段落入库并保留来源。

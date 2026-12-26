@@ -19,7 +19,9 @@ from flask import Flask, abort, jsonify, request, send_file
 import engine
 import exports
 import layout
+import updater
 
+INSTANCE = uuid.uuid4().hex
 validation = "等待权重"
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.getenv("GUJI_DATA", ROOT / "library")).resolve()
@@ -78,6 +80,68 @@ def index():
     return send_file(ROOT / "index.html")
 
 
+write_lock = threading.RLock()
+
+
+@app.before_request
+def guard_update():
+    if request.method == "POST":
+        write_lock.acquire()
+        request.environ["yc.write"] = True
+        if updater.state["phase"] in ("installing", "restart"):
+            abort(409, "正在更新，请稍候")
+
+
+@app.teardown_request
+def release_write(error):
+    if request.environ.pop("yc.write", False):
+        write_lock.release()
+
+
+@app.get("/updates")
+def updates():
+    return updater.check(request.args.get("check") == "1")
+
+
+@app.post("/updates")
+def update():
+    with updater.lock:
+        info = updater.state
+        if info["phase"] != "available" or info.get("sha") != request.json.get("sha"):
+            abort(409, "请重新检查版本")
+        if info.get("development"):
+            abort(409, "这是 Git 开发目录，请使用 Git 更新，避免覆盖本地改动")
+        with db() as c:
+            if c.execute(
+                "select 1 from pages where state in ('running','queued','redo','redoing') limit 1"
+            ).fetchone():
+                abort(409, "请先停止识别，或等所有书目识别完成")
+        updater.state = dict(phase="installing", message="正在校验更新")
+        threading.Thread(target=updater.run, args=(info["sha"],), daemon=True).start()
+        return updater.state
+
+
+@app.post("/delete/<b>")
+def delete_book(b):
+    if not re.fullmatch("[0-9a-f]{32}", b) or request.json.get("confirm") != b:
+        abort(400, "请确认书目")
+    with db() as c:
+        c.execute("begin immediate")
+        if not c.execute("select 1 from books where id=?", (b,)).fetchone():
+            abort(404, "书目不存在")
+        if c.execute(
+            "select 1 from pages where book=? and state in ('running','redo','redoing','queued')",
+            (b,),
+        ).fetchone():
+            abort(409, "请先停止本书识别，再删除")
+        for table in ("previous_ocr", "pages"):
+            c.execute(f"delete from {table} where book=?", (b,))
+        c.execute("delete from books where id=?", (b,))
+        path(b).unlink(missing_ok=True)
+    scan_gaps.cache_clear()
+    return dict(ok=True)
+
+
 @app.post("/upload")
 def upload():
     f = request.files["pdf"]
@@ -132,6 +196,7 @@ def status():
             pass
     return dict(
         books=books,
+        instance=INSTANCE,
         ready=engine.ready(),
         validation=validation,
         progress=min(100, round(chunks / 47330869)),

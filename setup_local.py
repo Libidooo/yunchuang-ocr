@@ -58,6 +58,8 @@ def main():
         (venv / "installed").touch()
         if not mac:
             (venv / "backend.txt").write_text(wheels[device])
+    if "--deps-only" in sys.argv:
+        return
     os.environ["OCR_DEVICE"] = device
     print("[4/5] 通古 OCR · Ctrl+C 可中断，在同一目录重跑安装命令以续传", flush=True)
     subprocess.run([sys.executable, "download.py"], check=True)

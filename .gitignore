@@ -13,3 +13,6 @@ __pycache__/
 *.docx
 *.jsonl
 .tools/
+
+.yc-backup-*/
+.yc-stage-*/
