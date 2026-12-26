@@ -1,44 +1,70 @@
-# 芸窗 · 本地古籍校勘台
+<img src="docs/cover.png" width="100%" alt="芸窗 · 本地古籍校勘台">
 
-把扫描版古籍 PDF 转成可校对的竖排或横排 Word、Markdown 和 JSONL。左侧看书影，右侧改文字；夹注、印章、缺字和模型原文分开保留，可从转写段落追溯到原 PDF 页。
+**把古籍 PDF 转成能逐页核对、能回查原书的校勘稿。** 左看书影，右改文字。夹注、印章和模型原文分开保留，整册可导出竖排或横排 Word、Markdown 和 JSONL。
 
-芸窗使用 [通古 OCR](https://huggingface.co/jzzh2004/TongGuOCR) 在本机推理。首次安装要联网下载程序、依赖和模型，日常校勘无需上传书影。适合单机使用，不是多人在线校勘服务。
+[安装并启动](#install)　·　[校对与导出](#proof)　·　[书库与维护](#library)　·　[详细使用说明](使用说明.md)
 
-## 一行安装并启动
+<a id="install"></a>
 
-在自己的电脑上打开终端，按系统选择一行。无需预装 Git 或 Python。命令会执行远程脚本，可先阅读 [macOS / Linux 脚本](install.sh)、[Windows 脚本](install.ps1) 和 [安装逻辑](setup_local.py)。无需管理员权限。
+<img src="docs/section1.png" width="100%" alt="01 安装并启动">
 
-**macOS（Apple 芯片）或 Linux x86-64 · 终端**
+## 先选安装位置，再复制一行命令
+
+建议留出 **至少 20 GB**，另给 PDF 和书影留空间。通古 OCR 模型约 **4.74 GB**，合并校验时还要暂存分片。程序、字库、专用环境、模型和书库都放在你选的文件夹里，**不会再套一层目录**。不要直接在桌面、下载目录或磁盘根目录执行。
+
+首次需要联网，不用预装 Git 或 Python，也不用等本项目发布 Release。命令会执行网上的脚本，可先查看 [Windows 脚本](install.ps1)、[Mac / Linux 脚本](install.sh) 和 [安装流程](setup_local.py)。
+
+### Windows 10 / 11 x64 · PowerShell
+
+1. 在空间充足的盘上新建空文件夹，例如 `D:\古籍工具\芸窗`，双击进入。
+2. 点击资源管理器上方的**地址栏**，输入 `powershell`，回车。确认提示符是 `PS D:\古籍工具\芸窗>`，不是 `C:\Windows\System32`。
+3. 复制下面整行，粘贴到 PowerShell，回车。
+
+```powershell
+$env:YUNCHUANG_HOME=$PWD.Path; $script=curl.exe -fL --retry 3 -H 'Accept: application/vnd.github.raw+json' https://api.github.com/repos/Libidooo/yunchuang-ocr/contents/install.ps1; if ($LASTEXITCODE -eq 0) { Invoke-Expression ($script -join "`n") }
+```
+
+### macOS（Apple 芯片）／ Linux x86-64 · 终端
+
+1. 新建空文件夹，例如「芸窗」。Mac 在访达中右键点这个文件夹，选择「服务 → 新建位于文件夹位置的终端窗口」。也可在终端输入 `cd `（末尾有空格），拖入文件夹，回车。Linux 可在文件夹内右键打开终端。
+2. 输入 `pwd` 回车，确认显示的是刚选的文件夹，再粘贴下面整行，回车。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Libidooo/yunchuang-ocr/main/install.sh | bash
+curl -fL --retry 3 --max-time 45 -H 'Accept: application/vnd.github.raw+json' https://api.github.com/repos/Libidooo/yunchuang-ocr/contents/install.sh | YUNCHUANG_HOME="$PWD" bash
 ```
 
-**Windows 10/11 x64 · PowerShell（不是 CMD）**
+### 怎么看进度？断网了怎么办？
 
-```powershell
-irm https://raw.githubusercontent.com/Libidooo/yunchuang-ocr/main/install.ps1 | iex
-```
+| 终端阶段 | 正在做什么 | 存放位置 |
+| :--- | :--- | :--- |
+| 1 / 5 | 从 GitHub 的 `main` 分支取源码和花园明朝字库 | 当前目录、`fonts/` |
+| 2 / 5 | 准备 uv 和 Python 3.12 | `.tools/`、`.venv/` |
+| 3 / 5 | 安装 PyTorch、Transformers 等，终端逐包显示进度 | `.venv/` |
+| 4 / 5 | 从 ModelScope 下载模型，每两秒显示文件名、百分比、已下 / 总 MB 和平均速度 | `weights/ocr/` |
+| 5 / 5 | 校验通过，启动并试读竖排校样 | [打开本地工作台](http://127.0.0.1:8716/) |
 
-**Windows Intel 独显或支持 XPU 的核显**：改用这一行。普通 Intel 处理器不等于支持 XPU。
+<img src="docs/progress.png" width="100%" alt="模型进度示例：已下载 107.18 MB，共 4733.09 MB，速度 1.00 MB/s">
 
-```powershell
-$env:OCR_DEVICE='xpu'; irm https://raw.githubusercontent.com/Libidooo/yunchuang-ocr/main/install.ps1 | iex
-```
+**要暂停模型下载，按 `Ctrl+C`。要继续，回到原文件夹，重新执行上面同一行。** 不要删除 `.chunk` 分片或隐藏目录，也不要同时开两个窗口安装。短时断网会自动重试；如果 GitHub 暂时连不上，已有源码时可用下方「已有源码」的本地命令继续。
 
-### 首次启动会发生什么？
+大模型按 32 MiB 分片。完整文件校验通过就跳过，未完成的分片从已有字节继续，损坏的分片单独重下，合并后再核对 SHA-256。已装好的依赖会复用；源码压缩包、运行工具或单个依赖包中途失败，可能要重下该包。
 
-1. 在用户主目录创建 `yunchuang-ocr`，下载源码与花园明朝字库。使用 [uv](https://docs.astral.sh/uv/) 准备 Python 3.12 和独立虚拟环境，安装 PyTorch、Transformers 和其他依赖。
-2. 从 ModelScope 分片下载约 **4.74 GB** 的模型，按 `manifest.json` 校验 SHA-256。建议预留 **至少 20 GB**，另加书影空间。网络中断后重跑同一行命令，已完成的模型分片可以复用。
-3. 浏览器打开 [本地工作台](http://127.0.0.1:8716/)。首次加载模型时会试读竖排校样。终端请保持打开；关闭浏览器不会退出，按 `Ctrl+C` 停止服务。
+<details>
+<summary>显卡选择与系统要求（NVIDIA / Intel / Apple / CPU）</summary>
 
-需要系统自带的 curl；macOS / Linux 还需 Bash 和 tar。显卡驱动需自行安装。Apple 芯片使用 MPS；Windows / Linux 初装检测到 `nvidia-smi` 时安装 CUDA 12.8 版，否则默认 CPU。可用 `OCR_DEVICE=cpu`、`cuda` 或 `xpu` 指定后端。Linux 在安装行的 `bash` 前加 `OCR_DEVICE=xpu `，Windows 参照上方示例。CPU 较慢；不提供 Intel Mac 原生环境。Apple 芯片上做过实机测试，Windows 和 Linux 尚待实机验证。
+需有 curl，Mac / Linux 还需 Bash 和 tar。显卡驱动请自行安装。Apple 芯片默认 MPS；Windows / Linux 检测到 `nvidia-smi` 时默认 CUDA 12.8，否则使用 CPU。Intel 处理器不等于支持 XPU。支持 XPU 的 Intel 显卡可在 PowerShell 安装前执行 `$env:OCR_DEVICE='xpu'`，Linux 在安装行的 `bash` 前插入 `OCR_DEVICE=xpu `。也可指定 `cpu` 或 `cuda`。CPU 较慢。暂不提供 Intel Mac 原生环境。Windows 和 Linux 尚待实机验证。
 
-### 再次打开（离线可用）
+</details>
 
-- **macOS**：双击安装目录的 `启动芸窗.command`，或在终端运行 `~/yunchuang-ocr/.venv/bin/python ~/yunchuang-ocr/launch.py`。Linux 也可用这条终端命令。
-- **Windows**：双击 `start-windows.bat`，或在 PowerShell 运行 `& "$HOME\yunchuang-ocr\.venv\Scripts\python.exe" "$HOME\yunchuang-ocr\launch.py"`。
-- 重复安装命令会复用已有项目，**不会更新源码或重置书库**。更新前退出并备份 `library/`，仅替换程序文件，保留 `library/`、`weights/` 和 `.venv/`，再运行安装命令。
+### 下次打开，不必再安装
+
+- **Windows** 双击 `start-windows.bat`，**Mac** 双击 `启动芸窗.command`，**Linux** 在安装目录运行 `.venv/bin/python launch.py`。
+- 首次安装完成后可离线校勘。终端保持打开，关闭网页不会退出；在终端按 `Ctrl+C` 停止服务。
+- 重跑命令只补装，不会更新已有源码。升级前退出并备份 `library/`，替换程序文件，保留 `library/`、`weights/`、`.tools/` 和 `.venv/`，再运行安装命令。
+
+<a id="proof"></a>
+
+<img src="docs/section2.png" width="100%" alt="02 校对与导出">
 
 ## 第一次校对
 
@@ -58,6 +84,10 @@ $env:OCR_DEVICE='xpu'; irm https://raw.githubusercontent.com/Libidooo/yunchuang-
 | 拓片下方还有容易漏掉的释文 | 红框排除拓片，再用绿框圈住整段释文。绿框先读，余下正文随后读。 |
 
 每种框只能画一个，重画会替换同色框。两框不要重叠。框选不改原图。成功后重新核对；失败保留旧稿。再次打开窗口可恢复上次旧稿，仅保留一版。详见工作台「使用指南 → 05 重新识别本页」。
+
+<a id="library"></a>
+
+<img src="docs/section3.png" width="100%" alt="03 书库与维护">
 
 ## 书库与数据导出
 

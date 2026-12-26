@@ -26,10 +26,10 @@ def main():
     )
     print(f"[3/5] 安装或复用 Python 依赖 · {device}", flush=True)
     if old != key.split():
-        import ensurepip, importlib.util
+        import importlib.util
 
         if importlib.util.find_spec("pip") is None:
-            ensurepip.bootstrap()
+            subprocess.run([sys.executable, "-m", "ensurepip"], check=True)
         pip = [sys.executable, "-m", "pip", "install", "--timeout", "180"]
         if not mac:
             backend = wheels[device]

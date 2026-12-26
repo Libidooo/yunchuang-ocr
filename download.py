@@ -18,14 +18,28 @@ step = 32 * 1024**2
 stop = threading.Event()
 
 
+def saved_bytes(name):
+    total = 0
+    for path in root.glob(name + ".*.chunk"):
+        try:
+            total += path.stat().st_size
+        except FileNotFoundError:  # A worker just discarded a corrupt chunk.
+            continue
+    return total
+
+
 def report(name, size, done):
-    initial = sum(p.stat().st_size for p in root.glob(name + ".*.chunk"))
+    initial = saved_bytes(name)
     start = time.monotonic()
     while True:
-        count = sum(p.stat().st_size for p in root.glob(name + ".*.chunk"))
+        count = saved_bytes(name)
         speed = max(0, count - initial) / max(0.1, time.monotonic() - start) / 1e6
+        filled = min(20, count * 20 // size)
+        bar = "#" * filled + "-" * (20 - filled)
+        unit, scale = ("MB", 1e6) if size >= 1e6 else ("B", 1)
         print(
-            f"{name}  {100 * count / size:5.1f}%  {count / 1e6:,.2f} / {size / 1e6:,.2f} MB  {speed:.2f} MB/s",
+            f"{name} [{bar}] {100 * count / size:5.1f}%  "
+            f"{count / scale:,.2f} / {size / scale:,.2f} {unit}  {speed:.2f} MB/s",
             flush=True,
         )
         if done.wait(2):
@@ -121,7 +135,7 @@ def download(name):
         finally:
             done.set()
             monitor.join()
-    print(f"{name} 100% · {size / 1e6:,.2f} MB · 正在合并并校验", flush=True)
+    print(f"{name} 100% · {size:,} 字节 · 正在合并并校验", flush=True)
     tmp = root / (name + ".tmp")
     with tmp.open("wb") as out:
         for p in parts:
