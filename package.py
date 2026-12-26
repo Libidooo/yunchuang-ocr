@@ -16,6 +16,7 @@ with ZipFile("芸窗-古籍校勘台.zip", "w", ZIP_DEFLATED) as z:
         "layout.py",
         "download.py",
         "manifest.json",
+        "chunks.json",
         "index.html",
         "exports.py",
         "requirements.txt",

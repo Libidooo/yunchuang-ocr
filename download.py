@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 import time
+import threading
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -12,8 +14,26 @@ root = base / "weights/ocr"
 files = json.loads((base / "manifest.json").read_text())
 
 
+step = 32 * 1024**2
+stop = threading.Event()
+
+
+def report(name, size, done):
+    initial = sum(p.stat().st_size for p in root.glob(name + ".*.chunk"))
+    start = time.monotonic()
+    while True:
+        count = sum(p.stat().st_size for p in root.glob(name + ".*.chunk"))
+        speed = max(0, count - initial) / max(0.1, time.monotonic() - start) / 1e6
+        print(
+            f"{name}  {100 * count / size:5.1f}%  {count / 1e6:,.2f} / {size / 1e6:,.2f} MB  {speed:.2f} MB/s",
+            flush=True,
+        )
+        if done.wait(2):
+            break
+
+
 def download(name):
-    size, digest = files[name]
+    size, digest = files[name][:2]
     target = root / name
 
     def valid():
@@ -23,53 +43,85 @@ def download(name):
             return hashlib.file_digest(f, "sha256").hexdigest() == digest
 
     if valid():
+        print(f"已校验 · {name}，跳过下载", flush=True)
         return
     url = (
         os.getenv("MODEL_URL", "https://modelscope.ai/jzzh2004/TongGuOCR/resolve/main/")
         + name
     )
-    step = 32 * 1024**2
+    hashes = (
+        json.loads((base / "chunks.json").read_text()).get(name, [])
+        if (base / "chunks.json").exists()
+        else []
+    )
 
     def get(start):
         end = min(start + step, size) - 1
         path = root / f"{name}.{start}.chunk"
-        if not path.exists() or path.stat().st_size != end - start + 1:
-            for attempt in range(12):
-                offset = path.stat().st_size if path.exists() else 0
-                if offset > end - start + 1:
-                    path.unlink()
-                    offset = 0
-                if offset == end - start + 1:
-                    break
-                with path.open("ab") as out:
-                    result = subprocess.run(
-                        [
-                            "curl",
-                            "--connect-timeout",
-                            "25",
-                            "--max-time",
-                            "1800",
-                            "--speed-limit",
-                            "512",
-                            "--speed-time",
-                            "90",
-                            "-fsSL",
-                            "-r",
-                            f"{start + offset}-{end}",
-                            url,
-                        ],
-                        stdout=out,
-                    )
-                if result.returncode == 0 and path.stat().st_size == end - start + 1:
-                    break
-                time.sleep(min(30, attempt * 3 + 1))
-        if path.stat().st_size != end - start + 1:
-            raise ValueError(path)
-        print(name, start // step + 1, "/", (size + step - 1) // step, flush=True)
-        return path
+        length = end - start + 1
+        for attempt in range(13):
+            if stop.is_set():
+                raise InterruptedError()
+            offset = path.stat().st_size if path.exists() else 0
+            if offset == length:
+                if (
+                    not hashes
+                    or hashlib.sha256(path.read_bytes()).hexdigest()
+                    == hashes[start // step]
+                ):
+                    return path
+                path.unlink()
+                offset = 0
+            if offset > length:
+                path.unlink()
+                offset = 0
+            if attempt == 12:
+                raise RuntimeError(f"{name} 下载中断，请在原目录重试")
+            if attempt:
+                print(
+                    f"{name} 分片 {start // step + 1} 重试 {attempt}，从 {offset} 字节继续",
+                    flush=True,
+                )
+                if stop.wait(min(30, attempt * 3)):
+                    raise InterruptedError()
+            with path.open("ab") as out:
+                with subprocess.Popen(
+                    [
+                        "curl",
+                        "--connect-timeout",
+                        "25",
+                        "--max-time",
+                        "1800",
+                        "--speed-limit",
+                        "512",
+                        "--speed-time",
+                        "90",
+                        "-fsSL",
+                        "-r",
+                        f"{start + offset}-{end}",
+                        url,
+                    ],
+                    stdout=out,
+                ) as proc:
+                    while proc.poll() is None:
+                        if stop.wait(0.25):
+                            proc.terminate()
+                            break
+        raise RuntimeError(name)
 
+    done = threading.Event()
+    monitor = threading.Thread(target=report, args=(name, size, done), daemon=True)
+    monitor.start()
     with ThreadPoolExecutor(12) as pool:
-        parts = list(pool.map(get, range(0, size, step)))
+        try:
+            parts = list(pool.map(get, range(0, size, step)))
+        except BaseException:
+            stop.set()
+            raise
+        finally:
+            done.set()
+            monitor.join()
+    print(f"{name} 100% · {size / 1e6:,.2f} MB · 正在合并并校验", flush=True)
     tmp = root / (name + ".tmp")
     with tmp.open("wb") as out:
         for p in parts:
@@ -88,6 +140,9 @@ def download(name):
 
 if __name__ == "__main__":
     root.mkdir(parents=True, exist_ok=True)
-    for name in sorted(files, key=lambda n: files[n][0]):
-        download(name)
+    try:
+        for name in sorted(files, key=lambda n: files[n][0]):
+            download(name)
+    except KeyboardInterrupt:
+        sys.exit("已暂停，下载分片已保留。")
     print("通古 OCR 权重校验通过")

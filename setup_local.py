@@ -24,6 +24,7 @@ def main():
     key = (
         device + " " + hashlib.sha256(Path("requirements.txt").read_bytes()).hexdigest()
     )
+    print(f"[3/5] 安装或复用 Python 依赖 · {device}", flush=True)
     if old != key.split():
         import ensurepip, importlib.util
 
@@ -58,9 +59,14 @@ def main():
         if not mac:
             (venv / "backend.txt").write_text(wheels[device])
     os.environ["OCR_DEVICE"] = device
+    print("[4/5] 通古 OCR · Ctrl+C 可中断，在同一目录重跑安装命令以续传", flush=True)
     subprocess.run([sys.executable, "download.py"], check=True)
+    print("[5/5] 校验通过，启动本地工作台", flush=True)
     os.execv(sys.executable, [sys.executable, "launch.py"])
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, subprocess.CalledProcessError):
+        sys.exit("安装或运行已停止。请保留此目录，重新执行同一命令继续。")
