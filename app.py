@@ -246,11 +246,15 @@ def priority_reason(draft, issues):
     reasons = [kind for kind in ("夹注", "印章") if kind in kinds]
     flat = exports.tag.sub(r"\2", draft).replace("\n", "")
     red = {m.start() for m in re.finditer("[□�〓]", flat)}
+    attention = {
+        m.start()
+        for m in re.finditer(
+            r"[?？\u3400-\u4dbf\uf900-\ufaff\U00020000-\U000323af\ue000-\uf8ff]", flat
+        )
+    }
     for issue in issues:
-        if len(red) > 20:
-            break
         match = re.fullmatch(r"低分词元 (.+?) · (\d+)% ｜(.*)", issue)
-        if not match or int(match[2]) >= 35 or "�" in match[1]:
+        if not match or int(match[2]) >= 55 or "�" in match[1]:
             continue
         token, ctx = match[1], match[3]
         # Repeated characters count only when the surrounding text picks one location.
@@ -278,10 +282,19 @@ def priority_reason(draft, issues):
                 best >= min(1, len(ctx) - len(token))
                 and sum(w == best for w, _ in hits) == 1
             ):
-                red.update(range(at, at + len(token)))
-    if len(red) > 20:
-        reasons.append("重点超过 20 处")
+                group = red if int(match[2]) < 35 else attention
+                group.update(range(at, at + len(token)))
+    if len(red) >= 10:
+        reasons.append("重点达到 10 处")
+    if len(attention - red) >= 20:
+        reasons.append("留意达到 20 处")
     return "、".join(reasons)
+
+
+def initial_priority(row):
+    return priority_reason(
+        prepared(row, initial=True)["text"], json.loads(row["meta"]).get("issues", [])
+    )
 
 
 def index_priorities():
@@ -289,12 +302,16 @@ def index_priorities():
     with db() as c:
         if "priority" not in {r["name"] for r in c.execute("pragma table_info(pages)")}:
             c.execute("alter table pages add column priority text")
+        if c.execute("pragma user_version").fetchone()[0] < 1:
+            # Rebuild cached reasons once, including interrupted re-recognition.
+            c.execute(
+                "update pages set priority=null where state in ('done','redo','redoing')"
+            )
+            c.execute("pragma user_version=1")
         for row in c.execute(
-            "select * from pages where state='done' and priority is null"
+            "select * from pages where state in ('done','redo','redoing') and priority is null"
         ):
-            meta = json.loads(row["meta"])
-            draft = prepared(row, initial=True)["text"]
-            reason = priority_reason(draft, meta.get("issues", []))
+            reason = initial_priority(row)
             c.execute(
                 "update pages set priority=? where book=? and n=?",
                 (reason, row["book"], row["n"]),
@@ -417,9 +434,11 @@ def redo(b, n):
             ).fetchone()
             if not old:
                 abort(409, "没有可恢复的旧稿")
+            snapshot = json.loads(old[0])
+            snapshot["priority"] = initial_priority(snapshot)
             c.execute(
                 "update pages set original=:original,text=:text,meta=:meta,checked=:checked,priority=:priority,error='',rev=rev+1 where book=:book and n=:n",
-                json.loads(old[0]),
+                snapshot,
             )
             c.execute("delete from previous_ocr where book=? and n=?", key)
         else:

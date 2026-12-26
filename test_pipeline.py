@@ -207,11 +207,18 @@ class Workflow(unittest.TestCase):
 
     def test_priority_rules(self):
         judge = app.priority_reason
-        self.assertFalse(judge("〓" * 20 + "𣱵" * 25 + "口" * 22, []))
-        self.assertTrue(judge("〓" * 21, []))
-        self.assertFalse(judge("〓" * 20 + "甲", ["低分词元 甲 · 35% ｜甲"]))
-        self.assertTrue(judge("〓" * 20 + "甲", ["低分词元 甲 · 34% ｜甲"]))
-        self.assertFalse(judge("〓" * 20, ["低分词元 〓 · 12% ｜〓"]))
+        self.assertFalse(judge("〓" * 9 + "𣱵" * 19 + "口" * 22, []))
+        self.assertTrue(judge("〓" * 10, []))
+        self.assertIn("留意", judge("𣱵" * 20, []))
+        self.assertFalse(judge("〓" * 9 + "甲", ["低分词元 甲 · 35% ｜甲"]))
+        self.assertTrue(judge("〓" * 9 + "甲", ["低分词元 甲 · 34% ｜甲"]))
+        self.assertFalse(judge("〓" * 9, ["低分词元 〓 · 12% ｜〓"]))
+        draft = "？" * 19 + "甲"
+        self.assertTrue(judge(draft, ["低分词元 甲 · 54% ｜甲"]))
+        self.assertFalse(judge(draft, ["低分词元 甲 · 55% ｜甲"]))
+        self.assertFalse(
+            judge(draft, ["低分词元 甲 · 35% ｜甲", "低分词元 甲 · 34% ｜甲"])
+        )
         self.assertEqual(judge("【夹注：一作乙】【印章：甲】", []), "夹注、印章")
         self.assertFalse(judge("正文", ["第 3 行偏短，核对夹注或断行"]))
 
@@ -221,12 +228,13 @@ class Workflow(unittest.TestCase):
                 db.executescript(app.SCHEMA)
                 db.execute("insert into books values('a','校样.pdf','auto',3)")
                 for n, draft in enumerate(
-                    ["〓" * 20, "【印章：甲】【夹注：乙】" + "〓" * 21, "〓" * 21], 1
+                    ["〓" * 9, "【印章：甲】【夹注：乙】" + "〓" * 10, "？" * 20], 1
                 ):
                     db.execute(
                         "insert into pages(book,n,state,text,meta) values ('a',?,'done',?,?)",
                         (n, draft, json.dumps(dict(first_draft=draft, gap_version=1))),
                     )
+                db.execute("update pages set priority=''")
             app.index_priorities()
             cl = app.app.test_client()
 
