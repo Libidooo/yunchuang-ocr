@@ -480,6 +480,9 @@ def output(b, kind):
         "both",
     ):
         abort(400, "无效的排版选项")
+    partial = request.args.get("partial") == "1"
+    if partial and b == "all":
+        abort(400, "已识别部分仅支持单册导出")
     if b == "all" and kind != "zip":
         abort(400, "多册请使用 ZIP")
     ext = {
@@ -501,19 +504,23 @@ def output(b, kind):
         count = 0
         for book in books:
             rows = c.execute(
-                "select * from pages where book=? order by n", (book["id"],)
+                "select * from pages where book=? and state='done' order by n",
+                (book["id"],),
             ).fetchall()
-            if any(r["state"] != "done" for r in rows):
+            if not rows or (not partial and len(rows) != book["total"]):
                 continue
+            suffix = f"-已识别{len(rows)}幅" if partial else ""
             if kind == "model":
                 return send_file(
                     io.BytesIO(exports.model_text(book, rows)),
                     as_attachment=True,
-                    download_name=Path(book["name"]).stem[:65] + "-模型原文.txt",
+                    download_name=Path(book["name"]).stem[:65]
+                    + suffix
+                    + "-模型原文.txt",
                 )
             rows = [prepared(r, initial) for r in rows]
             count += 1
-            stem = Path(book["name"]).stem[:65] + "-" + book["id"][:6]
+            stem = Path(book["name"]).stem[:65] + "-" + book["id"][:6] + suffix
             if initial:
                 stem += "-原始识别文本"
             else:
@@ -544,12 +551,14 @@ def output(b, kind):
                     continue
                 z.writestr(stem + "/" + label, exports.export(book, rows, k, lines))
         if not count:
-            abort(409, "尚无完整识别的书籍")
+            abort(409, "本册还没有识别完成的书影" if partial else "尚无完整识别的书籍")
     out.seek(0)
     return send_file(
         out,
         as_attachment=True,
-        download_name=("古籍原始识别文本.zip" if initial else "古籍校勘稿.zip"),
+        download_name=stem + ".zip"
+        if partial
+        else ("古籍原始识别文本.zip" if initial else "古籍校勘稿.zip"),
     )
 
 

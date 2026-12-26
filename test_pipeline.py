@@ -245,7 +245,38 @@ class Workflow(unittest.TestCase):
                 )
                 self.assertEqual(result.status_code, 200)
                 self.assertEqual(counts(), (1, 3) if checked else (2, 2))
-                self.assertEqual(cl.get("/page/a/1").json["priority_next"], 3 if checked else 2)
+                self.assertEqual(
+                    cl.get("/page/a/1").json["priority_next"], 3 if checked else 2
+                )
+
+    def test_partial_export(self):
+        with TemporaryDirectory() as temp, patch.object(app, "DATA", Path(temp)):
+            with app.db() as db:
+                db.executescript(app.SCHEMA)
+                db.execute("insert into books values('a','校样.pdf','auto',6)")
+                for n, state in enumerate(
+                    ["done", "error", "running", "done", "paused", "queued"], 1
+                ):
+                    db.execute(
+                        "insert into pages(book,n,state,text,meta) values ('a',?,?,?,?)",
+                        (
+                            n,
+                            state,
+                            f"校稿{n}",
+                            json.dumps(dict(source_page=n + 5, gap_version=1)),
+                        ),
+                    )
+            cl = app.app.test_client()
+            self.assertEqual(cl.get("/export/a/md").status_code, 409)
+            self.assertEqual(cl.get("/export/all/zip").status_code, 409)
+            result = cl.get("/export/a/jsonl?partial=1")
+            rows = [json.loads(line) for line in result.data.splitlines()]
+            self.assertEqual(
+                [(r["n"], r["source_page"]) for r in rows], [(1, 6), (4, 9)]
+            )
+            with app.db() as db:
+                db.execute("update pages set state='paused'")
+            self.assertEqual(cl.get("/export/a/md?partial=1").status_code, 409)
 
     def test_redo_one(self):
         with (
