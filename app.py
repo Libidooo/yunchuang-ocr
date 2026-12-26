@@ -342,6 +342,11 @@ def page(b, n):
             "meta": meta,
             "restored": recognized(b, n, meta, row["original"]),
             "box_pattern": exports.BOX_PATTERN,
+            "priority_next": c.execute(
+                """select min(n) from pages where book=? and n>? and state='done'
+                   and checked=0 and priority<>''""",
+                (b, n),
+            ).fetchone()[0],
             "pending": [
                 r[0]
                 for r in c.execute(

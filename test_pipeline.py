@@ -235,6 +235,8 @@ class Workflow(unittest.TestCase):
                 return book["priority_count"], book["priority_first"]
 
             self.assertEqual(counts(), (2, 2))
+            self.assertEqual(cl.get("/page/a/2").json["priority_next"], 3)
+            self.assertIsNone(cl.get("/page/a/3").json["priority_next"])
             for rev, checked in enumerate([False, True, False]):
                 result = cl.post(
                     "/save/a/2",
@@ -243,6 +245,7 @@ class Workflow(unittest.TestCase):
                 )
                 self.assertEqual(result.status_code, 200)
                 self.assertEqual(counts(), (1, 3) if checked else (2, 2))
+                self.assertEqual(cl.get("/page/a/1").json["priority_next"], 3 if checked else 2)
 
     def test_redo_one(self):
         with (

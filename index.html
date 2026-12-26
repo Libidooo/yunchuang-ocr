@@ -37,13 +37,22 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 #updateApp{font-size:13px;white-space:nowrap;padding:6px 9px;background:var(--paper,#fff8e9)}#updateApp.available{background:var(--mint);font-weight:700}
 .swipe{position:relative;overflow:hidden;flex:none;border-radius:10px;isolation:isolate;padding:0 2px 2px 0}.swipe .book{position:relative;width:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .18s;z-index:1}.swipe.revealed .book{transform:translateX(-68px)}.swipe .removeBook{position:absolute;right:2px;top:0;bottom:2px;width:62px;background:#b82e39;color:white;font-weight:bold;box-shadow:none;visibility:hidden}.swipe.revealed .removeBook,.swipe:has(.book[style*="translateX"]) .removeBook{visibility:visible}
 @media(max-width:560px){header .brand,header .spark{display:none}header{gap:6px}#updateApp{font-size:12px;padding:4px}}
+#shelf .book{margin:8px 0;border:1px solid #98766c;border-radius:6px;cursor:pointer}
+#shelf .book.active{border-color:var(--ink)}
+.book .bookName{all:unset;display:block;cursor:pointer;overflow-wrap:anywhere}
+.book .bookName:focus-visible{outline:2px solid #367a98}
+.book .priorityCount,#state.priorityState{display:inline-block;width:auto;margin:0;padding:1px 6px;border:1px solid #ce7869;background:#ffe3d9;color:#922529;border-radius:5px;box-shadow:none;font-weight:700;text-decoration:none}
+.priorityCount:enabled:after,#state.priorityState:after{content:' ↗'}
+.book .priorityCount:disabled{padding:0;background:none;border:none;color:inherit;opacity:1;font-weight:400}
+.book .priorityCount:enabled:hover,#state.priorityState:hover{background:#ffcabc}
+#state:disabled{opacity:1;cursor:default}
 </style>
 <header><svg class="logo" aria-hidden="true" viewBox="0 0 60 54" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="9" y="5" width="40" height="36" rx="5" fill="#ffe5a1"/><rect x="14" y="10" width="30" height="23" rx="5" fill="#b6e6cf"/><path d="M23 16v5m12-5v5m-11 3q5 6 10 0" fill="none" stroke-linecap="round"/><path d="M35 37h9"/><rect x="5" y="41" width="48" height="8" rx="3" fill="#fff4da"/><path d="M10 45h17m18 0h3"/><path fill="#fff5a4" d="M51 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg><h1>芸窗</h1><span class="brand">古籍校勘台</span><span class="stripes" aria-hidden="true"></span><span class="spark" aria-hidden="true">✦</span><button id="updateApp">检查更新</button><button id="openGuide" aria-haspopup="dialog"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf0" d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z"/><path d="M12 6v14M6 9l2 .3m8 0 2-.3"/></svg>使用指南</button></header>
 <main><aside><div class="rail importBox"><h3><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#ffdc84" d="M2 5h8l2 3h10v12H2z"/><path d="M2 10h20"/></svg>导入书影<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></h3><select id="mode"><option value="auto">自动 · 单 / 双 / 四幅</option><option value="quad">四幅 · 上下各先右后左</option><option value="whole">整页识别</option><option value="rtl">对开 · 先右后左</option><option value="ltr">对开 · 先左后右</option></select><input hidden type="file" id="files" accept=".pdf" multiple><button class="primary" onclick="$('files').click()">＋ 批量导入 PDF</button><small id="upload"></small></div><details class="rail" open id="catalog"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#fffdf0" d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z"/><path d="M12 6v14M6 9l2 .3m8 0 2-.3"/></svg><span id="total">书目 · 0 册</span></summary><div id="shelf" tabindex="0" aria-label="书目列表"></div></details>
 <details class="rail" open id="proofing"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5" fill="#fff7e5"/><path d="m16 16 6 6M6 10l3 3 5-6"/></svg><span id="issues">本页核对</span></summary><div class="proofBody"><div id="list"></div></div></details>
 <details class="rail" open id="modelPanel"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg>模型原文</summary><pre tabindex="0" aria-label="模型原文与阅读方向" id="raw"></pre></details></aside>
 <section><div id="empty" class="blank"><svg viewBox="0 0 220 144" fill="none" stroke="#486556" stroke-width="1.8"><circle cx="110" cy="72" r="70" fill="#edf0e6" stroke="none"/><path d="M15 30Q65 12 110 37Q155 12 205 30V123Q152 110 110 134Q68 110 15 123Z" fill="#ddd3b6"/><path d="M20 22Q65 7 110 30Q155 7 200 22V116Q152 103 110 127Q68 103 20 116Z" fill="#fffdf2"/><path d="M110 30V127M29 32Q69 21 99 38V109Q69 94 29 104ZM191 32Q151 21 121 38V109Q151 94 191 104Z"/><path stroke-dasharray="3 3" stroke-width="3" d="M40 39v55M50 38v56M60 38v39M70 38v56M80 40v55M90 43v38M132 44v52M142 41v54M152 38v38M162 38v55M172 38v40M182 39v54"/><path fill="#b74f35" stroke="none" d="M163 81h14v15h-14z"/></svg><h2>拖入古籍 PDF，开始校勘</h2><p class="muted">支持多册排队识别，逐页对照书影，导出横竖排 Word 与语料</p><button class="primary" onclick="$('files').click()">选择本地 PDF</button></div>
-<div id="desk" hidden><div class="control"><nav><h2 id="title"></h2><span id="stats" class="muted"></span><button class="push" id="stopOCR" hidden>停止识别</button><button id="retry" hidden>重试失败页</button></nav><nav class="hint"><button id="prev">上一页</button><input id="page" aria-label="书影序号" type="number" min="1"><span id="count"></span><button id="next">下一页</button><button id="redo" disabled>重新识别本页</button><button id="pending">下一待校页</button><span id="state"></span><small class="push" id="dirty"></small><div class="actions"><button id="first" title="导出整本或批量导出">下载校勘稿</button><button id="save">保存待校</button><button id="check" class="primary">核定并下一页</button></div></nav>
+<div id="desk" hidden><div class="control"><nav><h2 id="title"></h2><span id="stats" class="muted"></span><button class="push" id="stopOCR" hidden>停止识别</button><button id="retry" hidden>重试失败页</button></nav><nav class="hint"><button id="prev">上一页</button><input id="page" aria-label="书影序号" type="number" min="1"><span id="count"></span><button id="next">下一页</button><button id="redo" disabled>重新识别本页</button><button id="pending">下一待校页</button><button id="state" disabled></button><small class="push" id="dirty"></small><div class="actions"><button id="first" title="导出整本或批量导出">下载校勘稿</button><button id="save">保存待校</button><button id="check" class="primary">核定并下一页</button></div></nav>
 </div><div class="split"><div class="card"><div class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#fffdf0"/><path d="M7 7v10m5-10v7m5-7v10"/></svg>原始书影<small id="pos"></small><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div><nav><button id="full" aria-expanded="false" aria-controls="cuts">▸ 检查切分</button><button class="push" id="minus">−</button><button id="fit">适宽</button><button id="plus">＋</button></nav><div class="viewer"><div id="paper"><img id="scan" alt="原始书影"><div id="cuts" hidden></div></div></div><div id="cutKey" hidden></div></div>
 <div class="card"><div class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#ffe394" d="M3 21l1-6L17 2l5 5-13 13z"/><path d="M4 15l5 5m5-15 5 5M3 21l3-1-2-2z"/></svg>校订文本<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div><nav><select id="direction" aria-label="校对方向"><option value="vert">竖排</option><option value="horizontal">横排</option></select><button id="missing" title="选中文字改为一个缺字框，未选中时在光标处插入">〓 缺字</button><button id="note">标夹注</button><button id="stamp">标印章</button><button id="unwrap">取消标记</button><button id="restore" title="恢复原识别">恢复原文</button></nav><div id="editor"><div aria-hidden="true" id="mirror"></div><textarea spellcheck="false" aria-label="校订文本" id="text"></textarea></div></div></div>
 <nav id="downloads"><div id="legend"><span><i class="tone0"></i>重点</span><span><i class="tone1"></i>留意</span><span><i class="tone2"></i>轻微</span></div><button id="colors">隐藏疑字</button><span class="push muted" id="scope"></span></nav></div></section></main><div id="notice"></div>
@@ -75,7 +84,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <p><b>③ 逐幅转写。</b>本机使用通古 OCR（jzzh2004/TongGuOCR）识别各幅书影，输出文字和阅读方向标记。左侧「本页核对」下方的「模型原文」保留这些标记，供核查断行和夹注。</p>
 <p><b>④ 生成可校订文本。</b>程序按方向标记断行，结合规则标出部分夹注和印章候选，统一缺字符号，再提示疑字、重复或异常短行。自动标记可能有误，请对照书影判断。</p>
 <p><b>⑤ 保存与导出。</b>原始记录和人工校订分别保留。导出时按书影顺序排版，每幅仍能追溯到上传的 PDF 原页。</p></article>
-<article id="g1" hidden><h3>从一本 PDF 开始</h3><p><b>删除书目：</b>向左拖动书名，露出红色「删除」，点击后再次确认。右滑收起，也可用键盘 ← 展开、Esc 收起。正在识别的书先停止。删除会清除书库副本与整册校对记录，无法撤销，不影响原始文件。</p><p><b>更新工作台：</b>打开网页时自动检查 GitHub main。出现「有可用更新」时，先保存所有页面，停止识别，点击并确认，重启后继续校对。更新不替换书库和权重。离线可照常使用。</p><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别标出夹注、印章，或同一幅中红色「重点」超过 20 处，就列入重点核对。恰好 20 处不触发数量条件，「留意」与「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下红色的「重点未核对」可跳到该书首幅重点书影。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。点「继续识别」从未完成的书影接续。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
+<article id="g1" hidden><h3>从一本 PDF 开始</h3><p><b>删除书目：</b>向左拖动书名，露出红色「删除」，点击后再次确认。右滑收起，也可用键盘 ← 展开、Esc 收起。正在识别的书先停止。删除会清除书库副本与整册校对记录，无法撤销，不影响原始文件。</p><p><b>更新工作台：</b>打开网页时自动检查 GitHub main。出现「有可用更新」时，先保存所有页面，停止识别，点击并确认，重启后继续校对。更新不替换书库和权重。离线可照常使用。</p><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别标出夹注、印章，或同一幅中红色「重点」超过 20 处，就列入重点核对。恰好 20 处不触发数量条件，「留意」与「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下的「重点未核对 ↗」，直接打开书影并选中重点文字。再次点击跳到下一幅重点书影，末幅后回到首幅。只有一幅时，重复点击会逐处定位。点翻页栏的「重点未核对 ↗」可在本幅内逐处查看。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。点「继续识别」从未完成的书影接续。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
 <article id="g2" hidden><h3>先看版心，再看四边</h3><p>「原始书影」显示当前幅的扫描图，标题标明原 PDF 页和分幅位置。展开「检查切分」，在完整原页上看切线是否压住版心、夹注或边栏文字。用「＋」放大、「−」缩小，「适宽」恢复到窗口宽度。</p><figure><div class="sample"><b>2</b><b>1</b><b>4</b><b>3</b></div><span>四幅示例：右上 → 左上 → 右下 → 左下。红框是当前书影，点击其他编号切换。</span></figure><p>收起后继续单幅校对。切分框仅供查看，不能拖动。若整册版式判断有误，可指定正确版式重新导入；原有校订不会自动转移。</p><p>「上一页」「下一页」按书影顺序移动。在中间输入序号跳到指定幅，不是跳到 PDF 页。「下一待校页」跳过已核定的书影。</p></article>
 <article id="g3" hidden><h3>左侧看书影，右侧改文字</h3><p>点击「本页核对」里的疑字定位原文。「夹注 · 数量」「印章 · 数量」分别统计本幅标记。重复点击可依次选中同类标记。颜色从 <em class="tone0">重点</em>、<em class="tone1">留意</em> 到 <em class="tone2">轻微</em> 逐级变浅。「隐藏疑字」关闭色标，「显示疑字」重新打开。</p><p>横排与竖排只改变阅读方向。「恢复原文」会覆盖编辑框，保存后才写入。</p>
 <h4>缺字与字体</h4>
@@ -179,7 +188,7 @@ function swipeBook(wrap,v){
  card.onpointerleave=()=>{if(!drag)start=null};
  card.addEventListener('click',e=>{if(drag||wrap.classList.contains('revealed')){e.stopImmediatePropagation();if(!drag)reveal(false);drag=false}},true);
  card.onclick=()=>go(v.id,1);
- wrap.onkeydown=e=>{if(e.key==='ArrowLeft'){e.preventDefault();reveal(true);remove.focus()}if(['Escape','ArrowRight'].includes(e.key)){reveal(false);card.focus()}};
+ wrap.onkeydown=e=>{if(e.key==='ArrowLeft'){e.preventDefault();reveal(true);remove.focus()}if(['Escape','ArrowRight'].includes(e.key)){reveal(false);card.firstElementChild.focus()}};
  remove.onclick=async()=>{
   if(!safe()||!confirm(`确定删除《${v.name}》？\n将永久删除本机书库中的 PDF 副本、识别结果和校对记录。导入前的原文件不受影响。`))return;
   await api('/delete/'+v.id,{confirm:v.id});
@@ -195,7 +204,7 @@ function renderShelf(){
   let el=old.get(v.id);
   if(!el){
    el=document.createElement('div');el.className='swipe';el.dataset.book=v.id;
-   el.innerHTML='<button class="book"><span></span><span class="meter" aria-hidden="true"><i></i><i></i></span><small></small><small class="failure"></small></button><button class="removeBook">删除</button>';
+   el.innerHTML='<div class="book"><button class="bookName"></button><span class="meter" aria-hidden="true"><i></i><i></i></span><small><span></span><button class="priorityCount"></button></small><small class="failure"></small></div><button class="removeBook">删除</button>';
    swipeBook(el,v);
   }
   old.delete(v.id);
@@ -207,9 +216,18 @@ function renderShelf(){
   meter.children[0].style.width=100*v.done/v.total+'%';
   meter.children[1].style.width=100*v.failed/v.total+'%';
   meter.title=`成功 ${v.done} 幅 · 失败 ${v.failed} 幅 · 未完成 ${remaining} 幅`;
-  const priority=document.createElement('span');priority.textContent=`重点未核对 ${v.priority_count}`;
-  if(v.priority_count){priority.className='priorityCount';priority.title='定位到首幅重点未核对书影';priority.onclick=e=>{e.stopPropagation();go(v.id,v.priority_first)}}
-  counts.replaceChildren(`${v.paused?"已停止":"识别"} ${v.done}/${v.total} · `,priority);
+  const [progress,priority]=counts.children;
+  progress.textContent=`${v.paused?"已停止":"识别"} ${v.done}/${v.total} · `;
+  priority.textContent=`重点未核对 ${v.priority_count}`;
+  priority.disabled=!v.priority_count;
+  priority.title=v.priority_count?'跳到重点未核对书影并选中文字':'暂无重点未核对书影';
+  priority.onclick=e=>{
+   e.stopPropagation();
+   const here=b===v.id&&row?.state==='done'&&!row.checked&&row.priority;
+   const target=!here?v.priority_first:priorityIndex===0||v.priority_count===1?n:(row.priority_next||v.priority_first);
+   if(here&&target===n)return locatePriority();
+   go(v.id,target,true);
+  };
   failure.hidden=!v.failed;
   failure.textContent=v.failed?`失败 ${v.failed} 幅 · ${b===v.id?'请点「重试失败页」':'选中本书重试'}`:'';
  });
@@ -253,8 +271,8 @@ function showDownload(){
 }
 dialog.onchange=updateDownload;$('cancel').onclick=$('closeDialog').onclick=()=>dialog.close();$('confirmDownload').onclick=e=>{if(dirty&&!$('version').disabled&&$('version').value==='saved'){e.preventDefault();$('edition').textContent='请先关闭弹窗并保存本页。';return}dialog.close()};
 $('first').onclick=showDownload;
-function go(id,num){if(!safe()){$('page').value=n;return}if(b!==id){b=id;renderShelf()}let v=book();n=Math.max(1,Math.min(num||1,v.total));row=null;$('redo').disabled=true;$('empty').hidden=true;$('desk').hidden=false;$('title').textContent=v.name;$('page').value=n;$('page').max=v.total;$('count').textContent='/ '+v.total+' 幅';$('prev').disabled=n===1;$('next').disabled=n===v.total;$('full').disabled=true;$('cuts').replaceChildren();$('cutKey').hidden=true;$('pos').textContent='';mirror.replaceChildren();$('list').replaceChildren();$('list').parentElement.scrollTop=0;$('raw').textContent='';setImage();$('paper').parentElement.scrollTo(0,0);text.value='';text.disabled=true;stats();load()}
-async function load(){let i=++seq,r=await api('/page/'+b+'/'+n);if(i!==seq||dirty)return;row=r;$('pos').textContent=`PDF ${r.meta.source_page||n}/${r.pdf_pages} · ${r.siblings.find(x=>x.n===n)?.position||'整页'}`;$('full').disabled=false;drawCuts();let ok=r.state==='done';$('redo').disabled=!ok;if(ok&&r.error)toast('重识别失败，已保留原稿：'+r.error);$('state').textContent=ok?(r.checked?'已核定':r.priority?'重点未核对':'待核对'):({redo:'重识别排队中',redoing:'正在重新识别',error:'识别失败',running:'识别中',queued:'排队中',paused:'已停止识别'})[r.state];$('state').classList.toggle('priorityState',!!(ok&&!r.checked&&r.priority));text.disabled=!ok;text.value=r.text;text.scrollLeft=text.scrollTop=0;showRare();text.placeholder=r.error||(r.state==='paused'?'本册已停止识别，点「继续识别」从未完成处接续。':'等待本地模型识别…');const raw=$('raw');raw.replaceChildren();raw.scrollTop=0;
+function go(id,num,locate=false){if(!safe()){$('page').value=n;return}if(b!==id){b=id;renderShelf()}let v=book();n=Math.max(1,Math.min(num||1,v.total));row=null;$('state').disabled=true;$('state').textContent="";$('redo').disabled=true;$('empty').hidden=true;$('desk').hidden=false;$('title').textContent=v.name;$('page').value=n;$('page').max=v.total;$('count').textContent='/ '+v.total+' 幅';$('prev').disabled=n===1;$('next').disabled=n===v.total;$('full').disabled=true;$('cuts').replaceChildren();$('cutKey').hidden=true;$('pos').textContent='';mirror.replaceChildren();$('list').replaceChildren();$('list').parentElement.scrollTop=0;$('raw').textContent='';setImage();$('paper').parentElement.scrollTo(0,0);text.value='';text.disabled=true;stats();load(locate)}
+async function load(locate=false){let i=++seq,r=await api('/page/'+b+'/'+n);if(i!==seq||dirty)return;row=r;$('pos').textContent=`PDF ${r.meta.source_page||n}/${r.pdf_pages} · ${r.siblings.find(x=>x.n===n)?.position||'整页'}`;$('full').disabled=false;drawCuts();let ok=r.state==='done';$('redo').disabled=!ok;if(ok&&r.error)toast('重识别失败，已保留原稿：'+r.error);$('state').textContent=ok?(r.checked?'已核定':r.priority?'重点未核对':'待核对'):({redo:'重识别排队中',redoing:'正在重新识别',error:'识别失败',running:'识别中',queued:'排队中',paused:'已停止识别'})[r.state];$('state').classList.toggle('priorityState',!!(ok&&!r.checked&&r.priority));text.disabled=!ok;$('state').disabled=!(ok&&!r.checked&&r.priority);$('state').title=$('state').disabled?'':'逐处定位本幅重点文字';text.value=r.text;text.scrollLeft=text.scrollTop=0;showRare();if(locate)locatePriority();text.placeholder=r.error||(r.state==='paused'?'本册已停止识别，点「继续识别」从未完成处接续。':'等待本地模型识别…');const raw=$('raw');raw.replaceChildren();raw.scrollTop=0;
  for(const fragment of (r.meta.blocks||[]).map(x=>x.raw).join('\n——\n').split(/(<[a-z_|]+>)/g)){if(/^<[a-z_|]+>$/.test(fragment)){let code=document.createElement('span');code.textContent=fragment;raw.append(code)}else raw.append(fragment)}for(let id of ['missing','stamp','unwrap','note','restore','save','check'])$(id).disabled=!ok;$('dirty').textContent=''}
 const redoDialog=$('redoDialog'),canvas=$('maskCanvas'),ctx=canvas.getContext('2d');
 let preview,zones,anchor,targetPage;
@@ -309,6 +327,25 @@ function fitEditor(){
 }
 new ResizeObserver(fitEditor).observe(editor);
 document.fonts.addEventListener('loadingdone',fitEditor);
+let priorityTargets=[],priorityIndex=0;
+function selectMark(pos,length){
+ text.focus({preventScroll:true});text.setSelectionRange(pos,pos+length);sync();
+ const walker=document.createTreeWalker(mirror,NodeFilter.SHOW_TEXT);let node;
+ while((node=walker.nextNode())){
+  if(pos>=node.length){pos-=node.length;continue}
+  const range=document.createRange();range.setStart(node,pos);range.setEnd(node,pos+1);
+  const target=range.getBoundingClientRect(),r=mirror.getBoundingClientRect();
+  text.scrollLeft+=target.x-r.x-r.width/2;text.scrollTop+=target.y-r.y-r.height/2;sync();break
+ }
+ text.scrollIntoView({block:'nearest'});
+}
+function locatePriority(){
+ if(!row)return;
+ if(!priorityTargets.length){priorityIndex++;return toast('初识提示：'+(row.priority||'无')+'。当前校稿已无对应标记，请对照书影核定。');}
+ const i=priorityIndex++%priorityTargets.length,[pos,length,kind]=priorityTargets[i];
+ selectMark(pos,length);toast(`第 ${n} 幅 · ${kind} ${i+1}/${priorityTargets.length}`);
+}
+$('state').onclick=locatePriority;
 function showRare(){
  const value=text.value, marks=new Map(),issues=row?.meta.issues||[],other=new Set(),plain=[],offsets=[];
  for(let i=0;i<value.length;i++){
@@ -336,20 +373,19 @@ function showRare(){
  $('list').replaceChildren();$('issues').textContent='本页核对 · '+(groups.flat().length+[...value.matchAll(/【(?:夹注|印章)：[^【】\n]+】/g)].length)+' 处';
  const structure=document.createElement('div');structure.className='cluster structureMarks';
  const tags=[...value.matchAll(/【(印章|夹注)：([^【】\n]+)】/g)];
+ priorityIndex=0;
+ priorityTargets=tags.map(m=>[m.index,m[0].length,m[1]]);
+ for(const [pos,ch] of groups[0])priorityTargets.push([pos,ch.length,'重点疑字']);
  for(const kind of ['夹注','印章']){
   const matches=tags.filter(m=>m[1]===kind);if(!matches.length)continue;
   const btn=document.createElement('button');btn.textContent=kind+' · '+matches.length;btn.title='点击依次定位'+kind;let cursor=0;
-  btn.onclick=()=>{const m=matches[cursor++%matches.length];text.focus();text.setSelectionRange(m.index,m.index+m[0].length);
-   const walker=document.createTreeWalker(mirror,NodeFilter.SHOW_TEXT);let node,pos=m.index;
-   while((node=walker.nextNode())){if(pos>=node.length){pos-=node.length;continue}
-    const range=document.createRange();range.setStart(node,pos);range.setEnd(node,pos+1);
-    const target=range.getBoundingClientRect(),r=mirror.getBoundingClientRect();text.scrollLeft+=target.x-r.x-r.width/2;text.scrollTop+=target.y-r.y-r.height/2;sync();break}};
+  btn.onclick=()=>{const m=matches[cursor++%matches.length];selectMark(m.index,m[0].length)};
   structure.append(btn)
  }
  if(structure.childElementCount)$('list').append(structure);
  for(let t=0;t<3;t++){
  const group=groups[t];if(!group.length)continue;const div=document.createElement('div');div.className='cluster';let title=document.createElement('small');title.textContent=tiers[t]+' · '+group.length;div.append(title);
- for(const [pos,ch] of group){let el=document.createElement('button');el.className='tone'+t;el.textContent=ch;el.title='U+'+ch.codePointAt(0).toString(16).toUpperCase()+' · '+value.slice(Math.max(0,pos-5),pos+ch.length+5);el.onclick=()=>{text.focus();text.setSelectionRange(pos,pos+ch.length);const r=mirror.getBoundingClientRect(),g=[...marks.keys()].sort((a,b)=>a-b).indexOf(pos),target=mirror.children[g]?.getBoundingClientRect();if(target){text.scrollLeft+=target.x-r.x-r.width/2;text.scrollTop+=target.y-r.y-r.height/2;sync()}};div.append(el)}$('list').append(div)}
+ for(const [pos,ch] of group){let el=document.createElement('button');el.className='tone'+t;el.textContent=ch;el.title='U+'+ch.codePointAt(0).toString(16).toUpperCase()+' · '+value.slice(Math.max(0,pos-5),pos+ch.length+5);el.onclick=()=>selectMark(pos,ch.length);div.append(el)}$('list').append(div)}
  for(const s of other){const el=document.createElement('p');el.textContent=s;$('list').append(el)}fitEditor()
 }
 $('colors').onclick=()=>{let hide=editor.classList.toggle('quiet');$('colors').textContent=hide?'显示疑字':'隐藏疑字';$('colors').setAttribute('aria-pressed',String(!hide))};
