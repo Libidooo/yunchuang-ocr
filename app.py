@@ -187,6 +187,9 @@ def status():
                 """select b.*,sum(state='done') done,sum(state='error') failed,sum(state='paused') paused,sum(checked) checked,
                 count(case when state='done' and checked=0 and priority<>'' then 1 end) priority_count,
                 min(case when state='done' and checked=0 and priority<>'' then n end) priority_first,
+                min(case when state='paused' then n end) first_paused,
+                min(case when state<>'done' then n end) first_missing,
+                min(case when state='queued' then n end) next_queued,
                 sum(state in ('redo','redoing')) redoing,max(case when state in ('running','redoing') then n end) running from books b join pages p on b.id=p.book group by b.id order by b.rowid desc"""
             )
         ]
@@ -421,11 +424,140 @@ def save(b, n):
     return dict(ok=True)
 
 
+# A preview belongs to one account and one exact book snapshot. Keep only the
+# last ZIP in memory; the private library never receives local file paths.
+book_preview = None
+preview_lock = threading.Lock()
+
+
+def book_snapshot(c, b, data):
+    fields = {}
+    for key, label in (
+        ("title", "书名"),
+        ("author", "作者"),
+        ("publisher", "出版社"),
+        ("year", "出版年代"),
+    ):
+        value = scholar.field(data, key, 150)
+        if not value or len(value.splitlines()) != 1:
+            abort(400, label + "为必填项，不详请填「未知」")
+        fields[key] = value
+    book = c.execute("select * from books where id=?", (b,)).fetchone()
+    rows = c.execute(
+        "select * from pages where book=? and state='done' order by n", (b,)
+    ).fetchall()
+    if (
+        not book
+        or not rows
+        or [r["n"] for r in rows] != list(range(1, book["total"] + 1))
+    ):
+        abort(409, "整书尚未全部识别完成，请先补齐未完成或失败的书影。")
+    rows = [prepared(r) for r in rows]
+    for r in rows:
+        r["readings"] = scholar.entries(c, r)
+    fields.update(
+        category="books",
+        schema="yunchuang.book/1",
+        total=len(rows),
+        checked=sum(r["checked"] for r in rows),
+        mode=book["mode"],
+    )
+    snapshot = scholar.digest(
+        json.dumps([fields, rows], ensure_ascii=False, sort_keys=True)
+    )
+    return fields, rows, snapshot
+
+
+def book_archive(fields, rows):
+    import base64
+
+    book = dict(name=fields["title"], mode=fields["mode"], id=uuid.uuid4().hex)
+    scholar.annotate_images(rows)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("书目.json", json.dumps(fields, ensure_ascii=False, indent=2))
+        for kind, name in [
+            ("vertical", "竖排.docx"),
+            ("horizontal", "横排.docx"),
+            ("md", "校本.md"),
+            ("jsonl", "语料.jsonl"),
+            ("review", "待核对.txt"),
+            ("glyphs", "生僻字报告.txt"),
+        ]:
+            z.writestr(name, exports.export(book, rows, kind, linked=True))
+        z.writestr("模型原文.txt", exports.model_text(book, rows))
+        z.writestr("校勘文字与方向标记.txt", exports.model_text(book, rows, True))
+        for row in rows:
+            for item in row["readings"]:
+                if item.get("png"):
+                    z.writestr(
+                        "glyphs/" + item["id"] + ".png", base64.b64decode(item["png"])
+                    )
+        fields["files"] = z.namelist()
+    archive = out.getvalue()
+    sha = hashlib.sha256(archive).hexdigest()
+    fields.update(
+        sha256=sha,
+        bytes=len(archive),
+        download=f"https://github.com/{scholar.REPO}/releases/download/book-{sha}/book.zip",
+    )
+    return json.dumps(
+        fields, ensure_ascii=False, sort_keys=True, indent=2
+    ) + "\n", archive
+
+
+@app.post("/library-access")
+def library_access():
+    release_write(None)
+    return dict(account=scholar.collaborator())
+
+
+def share_submission(b, n, data):
+    global book_preview
+    release_write(None)
+    account = scholar.collaborator()
+    action = data["action"]
+    whole = data.get("scope") == "book"
+    with db() as c:
+        c.execute("begin")
+        if whole:
+            fields, rows, snapshot = book_snapshot(c, b, data)
+        else:
+            row = c.execute(
+                "select * from pages where book=? and n=? and state='done'", (b, n)
+            ).fetchone()
+            if not row or row["rev"] != data.get("rev"):
+                abort(409, "书影状态发生变化，请重新打开")
+            payload = scholar.contribution(c, prepared(row), data)
+    archive = None
+    if whole:
+        with preview_lock:
+            if not book_preview or book_preview[:2] != (account, snapshot):
+                if action != "preview":
+                    abort(409, "书目、稿件或账号变化，请重新预览整书")
+                book_preview = (account, snapshot, *book_archive(fields, rows))
+            payload, archive = book_preview[2:]
+    token = scholar.digest(account + "\n" + payload)
+    if action == "preview":
+        return dict(payload=payload, token=token, account=account)
+    if data.get("token") != token:
+        abort(409, "请重新预览并确认内容")
+    if action == "inspect" and whole:
+        return send_file(
+            io.BytesIO(archive), as_attachment=True, download_name="book.zip"
+        )
+    if action != "publish" or data.get("confirmed") is not True:
+        abort(409, "请重新预览并确认共享授权")
+    return dict(url=scholar.publish(payload, archive, account))
+
+
 @app.get("/readings/<b>/<int:n>")
 @app.post("/readings/<b>/<int:n>")
 def readings(b, n):
     data = request.get_json() if request.method == "POST" else {}
     action = data.get("action")
+    if action in ("preview", "inspect", "publish"):
+        return share_submission(b, n, data)
     with db() as c:
         if action:
             c.execute("begin immediate")
@@ -449,20 +581,7 @@ def readings(b, n):
             c.execute(
                 "delete from readings where book=? and n=? and id=?", (b, n, data["id"])
             )
-        elif action in ("preview", "publish"):
-            payload = scholar.contribution(c, page, data)
-            token = scholar.digest(payload)
-            if action == "preview":
-                return dict(payload=payload, token=token)
-            if data.get("token") != token or data.get("confirmed") is not True:
-                abort(409, "请重新预览并确认公开内容")
-        if action != "publish":
-            return dict(
-                items=scholar.entries(c, page, True), checked=bool(page["checked"])
-            )
-    # Do not block OCR/save while waiting for GitHub.
-    release_write(None)
-    return dict(url=scholar.publish(payload))
+        return dict(items=scholar.entries(c, page, True), checked=bool(page["checked"]))
 
 
 @app.get("/reading-search")
@@ -529,7 +648,7 @@ def redo(b, n):
 
 @app.post("/recognition/<b>/<action>")
 def recognition(b, action):
-    if action not in ("stop", "resume"):
+    if action not in ("stop", "resume", "single", "range"):
         abort(404)
     with db() as c:
         c.execute("begin immediate")
@@ -549,9 +668,50 @@ def recognition(b, action):
             if active:
                 engine.cancel.set()
         else:
-            changed = c.execute(
-                "update pages set state='queued' where book=? and state='paused'", (b,)
-            ).rowcount
+            data = request.get_json() if request.is_json else {}
+            if not isinstance(data, dict):
+                abort(400, "请指定书影序号")
+            start = data.get("n", 1 if action == "resume" else None)
+            if (
+                type(start) is not int
+                or not 1 <= start <= 2**63 - 1
+                or not c.execute(
+                    "select 1 from pages where book=? and n=?", (b, start)
+                ).fetchone()
+            ):
+                abort(400, "书影序号超出范围")
+            if action in ("single", "range"):
+                end = start if action == "single" else data.get("end")
+                if (
+                    type(end) is not int
+                    or not start <= end <= 2**63 - 1
+                    or not c.execute(
+                        "select 1 from pages where book=? and n=?", (b, end)
+                    ).fetchone()
+                ):
+                    abort(400, "结束幅不能早于起始幅或超出本册范围")
+                if c.execute(
+                    "select 1 from pages where book=? and state in ('running','queued','redo','redoing')",
+                    (b,),
+                ).fetchone():
+                    abort(409, "请先停止本册识别")
+                changed = c.execute(
+                    "update pages set state='queued',error='' where book=? and n between ? and ? and state in ('paused','error')",
+                    (b, start, end),
+                ).rowcount
+                if not changed and action == "single":
+                    abort(409, "这一幅已识别，请翻到该幅使用「重新识别本页」")
+                first = c.execute(
+                    "select min(n) from pages where book=? and state='queued'", (b,)
+                ).fetchone()[0]
+                return dict(
+                    changed=changed, skipped=end - start + 1 - changed, first=first
+                )
+            else:
+                changed = c.execute(
+                    "update pages set state='queued' where book=? and n>=? and state='paused'",
+                    (b, start),
+                ).rowcount
     return dict(changed=changed)
 
 
@@ -565,8 +725,19 @@ def retry(b):
     return dict(ok=True)
 
 
+def missing_ranges(numbers):
+    ranges = []
+    for n in numbers:
+        if ranges and ranges[-1][1] + 1 == n:
+            ranges[-1][1] = n
+        else:
+            ranges.append([n, n])
+    return "、".join(str(a) if a == b else f"{a}–{b}" for a, b in ranges)
+
+
 @app.get("/export/<b>/<kind>")
-def output(b, kind):
+@app.get("/export/<b>/<kind>/<int:start>/<int:end>")
+def output(b, kind, start=None, end=None):
     initial = request.args.get("initial") == "1"
     include_model = request.args.get("model") == "1" and kind != "model"
     lines = request.args.get("lines", "keep")
@@ -578,6 +749,9 @@ def output(b, kind):
     ):
         abort(400, "无效的排版选项")
     partial = request.args.get("partial") == "1"
+    bounded = start is not None
+    if bounded and (partial or b == "all" or not 1 <= start <= end):
+        abort(400, "请选择单册内有效的起止书影序号")
     if partial and b == "all":
         abort(400, "已识别部分仅支持单册导出")
     if b == "all" and kind != "zip":
@@ -600,13 +774,28 @@ def output(b, kind):
         ).fetchall()
         count = 0
         for book in books:
+            lo, hi = (start, end) if bounded else (1, book["total"])
+            if hi > book["total"]:
+                abort(400, "结束幅超出本册范围")
             rows = c.execute(
-                "select * from pages where book=? and state='done' order by n",
-                (book["id"],),
+                "select * from pages where book=? and n between ? and ? and state='done' order by n",
+                (book["id"], lo, hi),
             ).fetchall()
-            if not rows or (not partial and len(rows) != book["total"]):
-                continue
-            suffix = f"-已识别{len(rows)}幅" if partial else ""
+            if bounded:
+                done = {r["n"] for r in rows}
+                missing = [n for n in range(lo, hi + 1) if n not in done]
+                if missing:
+                    return jsonify(
+                        error=(
+                            f"所选区间有 {len(missing)} 幅未完成识别：第 {missing_ranges(missing)} 幅。"
+                            "请等待识别完成，或用「识别指定页」补齐后再下载。"
+                        )
+                    ), 409
+                suffix = f"-第{lo}幅" if lo == hi else f"-第{lo}-{hi}幅"
+            else:
+                if not rows or (not partial and len(rows) != book["total"]):
+                    continue
+                suffix = f"-已识别{len(rows)}幅" if partial else ""
             if kind == "model":
                 return send_file(
                     io.BytesIO(exports.model_text(book, rows)),
@@ -672,7 +861,7 @@ def output(b, kind):
         as_attachment=True,
         download_name=(
             stem + ".zip"
-            if partial
+            if partial or bounded
             else ("古籍原始识别文本.zip" if initial else "古籍校勘稿.zip")
         ),
     )

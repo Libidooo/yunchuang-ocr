@@ -251,7 +251,7 @@ class Readings(unittest.TestCase):
         for kind in ("vertical", "horizontal"):
             doc = Document(BytesIO(self.client.get(url + kind).data))
             self.assertEqual(len(doc.inline_shapes), 1)
-            p = doc.paragraphs[1]
+            p = doc.paragraphs[0]
             self.assertEqual(p.text, "缺〔拟释：在〕聖漢有莒有荊君缺")
             self.assertLess(
                 p._p.xml.index("<w:drawing>"), p._p.xml.index("〔拟释：在〕")
@@ -321,8 +321,90 @@ class Readings(unittest.TestCase):
             self.client.get(f"/readings/{self.b}/1").json["items"][0]["stale"]
         )
 
+    @patch("scholar.github")
+    def test_private_access_only(self, gh):
+        for private, push in [(False, True), (True, False)]:
+            gh.side_effect = [
+                dict(login="reader"),
+                dict(
+                    private=private,
+                    permissions=dict(push=push),
+                    id=scholar.REPO_ID,
+                    full_name=scholar.REPO,
+                ),
+            ]
+            self.assertEqual(
+                self.post("preview", scope="page", title="卷").status_code, 403
+            )
+        self.assertTrue(all(len(call.args) == 1 for call in gh.call_args_list))
+
+    @patch("scholar.collaborator", return_value="tester")
     @patch("scholar.publish")
-    def test_scoped_publication(self, publish):
+    def test_whole_book(self, publish, account):
+        publish.return_value = "review"
+        fields = dict(
+            scope="book",
+            title="示例",
+            author="未知",
+            publisher="未知",
+            year="清光緒二十三年",
+        )
+        for key in ["title", "author", "publisher", "year"]:
+            self.assertEqual(
+                self.post("preview", **(fields | {key: " "})).status_code, 400
+            )
+        with app.db() as c:
+            c.execute("update books set total=2")
+            c.execute("update pages set checked=0")
+        self.assertEqual(self.post("preview", **fields).status_code, 409)
+        with app.db() as c:
+            c.execute("update books set total=1")
+        preview = self.post("preview", **fields).json
+        info = json.loads(preview["payload"])
+        self.assertEqual(info["year"], fields["year"])
+        self.assertEqual(info["checked"], 0)
+        fields.update(token=preview["token"])
+        data = self.post("inspect", **fields).data
+        with zipfile.ZipFile(BytesIO(data)) as z:
+            self.assertEqual(len(z.namelist()), 9)
+            self.assertEqual(z.namelist(), info["files"])
+            self.assertNotIn("PRIVATE", z.read("语料.jsonl").decode())
+            self.assertIn("SECRET", z.read("模型原文.txt").decode())
+        self.assertEqual(self.post("publish", **fields).status_code, 409)
+        publish.assert_not_called()
+        self.assertEqual(
+            self.post("publish", **fields, confirmed=True).status_code, 200
+        )
+        publish.assert_called_once_with(preview["payload"], data, "tester")
+        with app.db() as c:
+            c.execute("update pages set text='改动'")
+        self.assertEqual(
+            self.post("publish", **fields, confirmed=True).status_code, 409
+        )
+        self.assertEqual(publish.call_count, 1)
+
+    @patch("scholar.github")
+    @patch("scholar.subprocess.run")
+    def test_bundle_upload_verifies_remote_bytes(self, run, gh):
+        archive = b"example"
+        sha = scholar.hashlib.sha256(archive).hexdigest()
+        record = dict(title="示例", sha256=sha)
+        run.return_value.returncode = 0
+        gh.side_effect = [
+            [],
+            dict(assets=[dict(name="book.zip", digest="sha256:" + sha)]),
+        ]
+        scholar.upload_bundle(record, archive)
+        self.assertIn("github.com/" + scholar.REPO, run.call_args.args[0])
+        gh.side_effect = [[dict(ref="refs/tags/book-" + sha)], dict(assets=[])]
+        with self.assertRaises(Exception) as err:
+            scholar.upload_bundle(record, archive)
+        self.assertEqual(err.exception.code, 409)
+        self.assertEqual(run.call_count, 1)
+
+    @patch("scholar.collaborator", return_value="tester")
+    @patch("scholar.publish")
+    def test_scoped_publication(self, publish, account):
         publish.return_value = "mock"
         fields = dict(title="示例", scope=self.add())
         preview = self.post("preview", **fields).json
@@ -337,19 +419,24 @@ class Readings(unittest.TestCase):
         )
         publish.assert_not_called()
         self.assertEqual(self.post("publish", **fields, **approval).status_code, 200)
-        publish.assert_called_once_with(preview["payload"])
+        publish.assert_called_once_with(preview["payload"], None, "tester")
         with app.db() as c:
             c.execute("update pages set checked=0")
         self.assertEqual(self.post("preview", **fields).status_code, 400)
 
     @patch("scholar.github")
     def test_upload_uses_new_branch_and_one_json(self, github):
-        text = "测试"
+        text = json.dumps(dict(category="pages", source="测试"))
         key = scholar.digest(text)
-        path = "contributions/records/" + key + ".json"
+        path = "pages/" + key + ".json"
         github.side_effect = [
             dict(login="tester"),
-            dict(permissions=dict(push=True)),
+            dict(
+                permissions=dict(push=True),
+                private=True,
+                id=scholar.REPO_ID,
+                full_name=scholar.REPO,
+            ),
             [],
             [],
             dict(object=dict(sha="abcd")),

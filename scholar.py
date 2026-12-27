@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import shutil
 from pathlib import Path
 import uuid
@@ -19,7 +20,8 @@ CREATE TABLE IF NOT EXISTS readings(
  id TEXT PRIMARY KEY,book TEXT,n INTEGER,anchor TEXT,item TEXT,clip BLOB);
 CREATE INDEX IF NOT EXISTS readings_leaf ON readings(book,n);
 """
-REPO = "Libidooo/yunchuang-ocr"
+REPO = "Libidooo/yunchuang-library"
+REPO_ID = 1513787692
 KINDS = ("异体字", "俗字", "避讳字", "造字", "合文", "未编码字", "校勘记")
 
 
@@ -301,12 +303,13 @@ def gloss_label(item):
 def contribution(c, page, data):
     title = field(data, "title", 150)
     if not title or not page["checked"]:
-        abort(400, "请先核定本幅，并填写可公开的文献题名")
+        abort(400, "请先核定本幅，并填写文献题名")
     meta = json.loads(page["meta"])
     items = entries(c, page)
     mode = data.get("scope")
     result = dict(
         schema="yunchuang/1",
+        category="pages" if mode == "page" else "readings",
         source=title,
         pdf_page=meta.get("source_page", page["n"]),
         position=meta.get("position", "整页"),
@@ -331,7 +334,7 @@ def contribution(c, page, data):
     return text
 
 
-def github(path, body=None):
+def gh_cli():
     cli = shutil.which("gh") or next(
         (
             str(p)
@@ -344,7 +347,11 @@ def github(path, body=None):
         ),
         "gh",
     )
-    args = [cli, "api", "--hostname", "github.com", path]
+    return cli
+
+
+def github(path, body=None):
+    args = [gh_cli(), "api", "--hostname", "github.com", path]
     if body is not None:
         args += ["--input", "-"]
         if "/contents/" in path:
@@ -362,31 +369,92 @@ def github(path, body=None):
     if p.returncode:
         if path == "user":
             abort(403, "无法确认 GitHub 账号，请检查网络并运行 gh auth login")
-        if path.endswith("/yunchuang-ocr") and path != "repos/" + REPO:
-            abort(403, "请先在 GitHub 上 Fork 芸窗仓库，保留原仓库名")
+        if path == "repos/" + REPO:
+            abort(403, "无法进入私有共建库。请确认已接受邀请，且 gh 登录的是受邀账号。")
         abort(
             502, "GitHub 操作未完成。请检查 gh 登录和仓库授权；如已创建分支可原样重试。"
         )
     return json.loads(p.stdout)
 
 
-def publish(text):
-    # Only immutable, server-built JSON; never stage the local working tree.
+def collaborator():
     user = github("user")["login"]
-    if not re.fullmatch("[a-zA-Z0-9-]+", user):
-        abort(403, "GitHub 账号无效")
-    upstream = "repos/" + REPO
-    repo = github(upstream)
+    repo = github("repos/" + REPO)
+    if (
+        repo.get("id") != REPO_ID
+        or repo.get("private") is not True
+        or repo.get("full_name") != REPO
+        or not repo.get("permissions", {}).get("push")
+        or not re.fullmatch("[a-zA-Z0-9-]+", user)
+    ):
+        abort(403, "仅限私有共建库的写入协作者，请联系库管理员核对权限。")
+    return user
+
+
+def upload_bundle(manifest, archive):
+    sha = manifest["sha256"]
+    if hashlib.sha256(archive).hexdigest() != sha:
+        abort(409, "整书包已变化，请重新预览")
+    tag = "book-" + sha
+    repo = "repos/" + REPO
+    refs = github(repo + "/git/matching-refs/tags/" + tag)
+    if not any(r["ref"] == "refs/tags/" + tag for r in refs):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "book.zip"
+            file.write_bytes(archive)
+            try:
+                result = subprocess.run(
+                    [
+                        gh_cli(),
+                        "release",
+                        "create",
+                        tag,
+                        str(file),
+                        "--repo",
+                        "github.com/" + REPO,
+                        "--target",
+                        "main",
+                        "--prerelease",
+                        "--latest=false",
+                        "--title",
+                        "整书 · " + manifest["title"][:90],
+                        "--notes",
+                        "待审成果，以 main 的 books 目录为收录依据。SHA-256: " + sha,
+                    ],
+                    capture_output=True,
+                    timeout=1800,
+                    env={**os.environ, "GH_PROMPT_DISABLED": "1"},
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                abort(503, "上传中断，请核对私有库 Releases 后重试")
+            if result.returncode:
+                abort(
+                    502, "整书包未确认上传。请检查网络及私有库 Releases 中的同名草稿。"
+                )
+    release = github(repo + "/releases/tags/" + tag)
+    assets = release.get("assets", [])
+    if (
+        len(assets) != 1
+        or assets[0].get("name") != "book.zip"
+        or assets[0].get("digest") != "sha256:" + sha
+    ):
+        abort(409, "远端整书附件校验未通过，未提交审核")
+
+
+def publish(text, archive=None, account=None):
+    user = collaborator()
+    if account is not None and user != account:
+        abort(409, "GitHub 账号已变化，请重新预览")
+    record = json.loads(text)
+    category = record["category"]
+    label = {"books": "整书成果", "pages": "单幅校勘", "readings": "单条考释"}[category]
+    if category == "books":
+        upload_bundle(record, archive)
+    upstream = target = "repos/" + REPO
     owner = REPO.split("/")[0]
-    if not repo.get("permissions", {}).get("push"):
-        owner = user
-        fork = github(f"repos/{user}/yunchuang-ocr")
-        if fork.get("parent", {}).get("full_name") != REPO:
-            abort(403, "请先在 GitHub 上 Fork 芸窗仓库")
-    target = f"repos/{owner}/yunchuang-ocr"
     key = digest(text)
-    branch = "readings/" + user + "-" + key[:20]
-    path = f"contributions/records/{key}.json"
+    branch = category + "/" + user + "-" + key[:20]
+    path = f"{category}/{key}.json"
     query = upstream + f"/pulls?state=all&head={owner}:{branch}&base=main"
     previous = github(query)
     if previous:
@@ -406,7 +474,7 @@ def publish(text):
             target + "/contents/" + path,
             dict(
                 branch=branch,
-                message="提交芸窗考释 " + key[:12],
+                message="提交" + label + " " + key[:12],
                 content=base64.b64encode(text.encode()).decode(),
             ),
         )
@@ -420,9 +488,18 @@ def publish(text):
     return github(
         upstream + "/pulls",
         dict(
-            title="校勘与考释 · " + key[:12],
-            head=branch if target == upstream else owner + ":" + branch,
+            title=label
+            + " · "
+            + record.get("title", record.get("source", ""))[:80].replace("\n", " ")
+            + " · "
+            + key[:12],
+            head=branch,
             base="main",
-            body="请复核文献出处、字形、释读和公开授权。",
+            body="请复核出处、校勘状态及共享授权。"
+            + (
+                "\n\n[下载整书 ZIP](" + record["download"] + ")"
+                if category == "books"
+                else ""
+            ),
         ),
     )["html_url"]

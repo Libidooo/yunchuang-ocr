@@ -43,6 +43,26 @@ class Workflow(unittest.TestCase):
                 self.assertEqual(part["source_page"], leaf["source_page"])
                 self.assertEqual(part["position"], leaf["position"])
 
+        from docx import Document
+
+        for kind in ("vertical", "horizontal"):
+            doc = Document(io.BytesIO(exports.export(book, rows, kind, "keep")))
+            footers = [section.footer.paragraphs[0] for section in doc.sections]
+            self.assertEqual(
+                [f.text for f in footers],
+                [
+                    "原书第 1 页",
+                    "原书第 2 页 · 右",
+                    "原书第 2 页 · 左",
+                    "原书第 3 页 · 右上",
+                    "原书第 3 页 · 左上",
+                    "原书第 3 页 · 右下",
+                    "原书第 3 页 · 左下",
+                ],
+            )
+            self.assertTrue(all(f.alignment == 1 for f in footers))
+            self.assertEqual([p.text for p in doc.paragraphs], ["甲", "乙"] * 7)
+
     def test_user_fonts(self):
         import bookfonts
 
@@ -133,9 +153,7 @@ class Workflow(unittest.TestCase):
     def test_placeholders(self):
         import exports, layout
 
-        self.assertEqual(
-            exports.normalize("□■⬜️�【缺字】口？○𡨜"), "〓〓〓〓〓口？○𡨜"
-        )
+        self.assertEqual(exports.normalize("□■⬜️�【缺字】口？○𡨜"), "〓〓〓〓〓口？○𡨜")
         self.assertEqual(
             exports.normalize("□□口口口口\n○口", ocr=True), "〓" * 6 + "\n〓〓"
         )
@@ -384,6 +402,138 @@ class Workflow(unittest.TestCase):
                     "paused",
                 )
 
+    def test_single_and_resume_from_selected_leaf(self):
+        with TemporaryDirectory() as temp, patch.object(app, "DATA", Path(temp)):
+            with app.db() as db:
+                db.executescript(app.SCHEMA)
+                db.execute("insert into books values('a','甲.pdf','auto',5)")
+                db.execute(
+                    "insert into pages(book,n,state,text,checked) values('a',1,'done','校订',1)"
+                )
+                db.executemany(
+                    "insert into pages(book,n,state) values('a',?,'paused')",
+                    [(n,) for n in range(2, 6)],
+                )
+            cl = app.app.test_client()
+
+            def post(action, n):
+                return cl.post(
+                    "/recognition/a/" + action,
+                    json={"n": n},
+                    headers={"X-Guji": "local"},
+                )
+
+            for bad in (0, 6, True, 1.5, None):
+                self.assertEqual(post("single", bad).status_code, 400)
+            self.assertEqual(post("single", 1).status_code, 409)
+            self.assertEqual(post("single", 4).json["changed"], 1)
+            self.assertEqual(post("single", 3).status_code, 409)
+            status = cl.get("/status").json["books"][0]
+            self.assertEqual(
+                (status["first_paused"], status["next_queued"], status["paused"]),
+                (2, 4, 3),
+            )
+            with app.db() as db:
+                db.execute("update pages set state='done' where n=4")
+            self.assertEqual(cl.get("/status").json["books"][0]["first_missing"], 2)
+            self.assertEqual(post("resume", 3).json["changed"], 2)
+            with app.db() as db:
+                self.assertEqual(
+                    [r[0] for r in db.execute("select state from pages order by n")],
+                    ["done", "paused", "queued", "done", "queued"],
+                )
+                self.assertEqual(
+                    tuple(
+                        db.execute(
+                            "select text,checked from pages where n=1"
+                        ).fetchone()
+                    ),
+                    ("校订", 1),
+                )
+
+    def test_bounded_scan(self):
+        with TemporaryDirectory() as temp, patch.object(app, "DATA", Path(temp)):
+            with app.db() as db:
+                db.executescript(app.SCHEMA)
+                db.execute("insert into books values('a','甲.pdf','auto',6)")
+                db.executemany(
+                    "insert into pages(book,n,state) values('a',?,?)",
+                    enumerate(
+                        ["paused", "done", "error", "done", "paused", "paused"], 1
+                    ),
+                )
+                db.execute("update pages set text='校订', checked=1 where n=4")
+            cl = app.app.test_client()
+
+            def scan(start, end):
+                return cl.post(
+                    "/recognition/a/range",
+                    json={"n": start, "end": end},
+                    headers={"X-Guji": "local"},
+                )
+
+            for bad in (0, 1, 7, True, 3.5, None):
+                self.assertEqual(scan(2, bad).status_code, 400)
+            self.assertEqual(scan(2, 2).json["changed"], 0)
+            self.assertEqual(scan(2, 5).json, dict(first=3, changed=2, skipped=2))
+            with app.db() as db:
+                self.assertEqual(
+                    [r[0] for r in db.execute("select state from pages order by n")],
+                    ["paused", "done", "queued", "done", "queued", "paused"],
+                )
+                self.assertEqual(
+                    tuple(
+                        db.execute(
+                            "select text,checked from pages where n=4"
+                        ).fetchone()
+                    ),
+                    ("校订", 1),
+                )
+
+    def test_download_interval(self):
+        with TemporaryDirectory() as temp, patch.object(app, "DATA", Path(temp)):
+            with app.db() as db:
+                db.executescript(app.SCHEMA)
+                db.execute("insert into books values('a','甲.pdf','auto',8)")
+                db.executemany(
+                    "insert into pages(book,n,state,text) values('a',?,?,'甲')",
+                    enumerate(
+                        [
+                            "paused",
+                            "done",
+                            "done",
+                            "running",
+                            "error",
+                            "done",
+                            "redo",
+                            "paused",
+                        ],
+                        1,
+                    ),
+                )
+            cl = app.app.test_client()
+            for bounds in ("0/3", "3/2", "1/9", "2/3?partial=1"):
+                self.assertEqual(cl.get("/export/a/jsonl/" + bounds).status_code, 400)
+            self.assertEqual(cl.get("/export/all/zip/2/3").status_code, 400)
+            for kind in ("zip", "vertical", "md", "model", "jsonl"):
+                r = cl.get(f"/export/a/{kind}/2/7")
+                self.assertEqual(r.status_code, 409)
+                self.assertIn("4–5、7", r.json["error"])
+                self.assertNotIn("Content-Disposition", r.headers)
+            for bounds, expected in [("2/3", [2, 3]), ("6/6", [6])]:
+                r = cl.get("/export/a/jsonl/" + bounds)
+                self.assertEqual(r.status_code, 200, r.data[:200])
+                self.assertEqual(
+                    [json.loads(line)["n"] for line in r.data.splitlines()], expected
+                )
+            r = cl.get("/export/a/vertical/2/3?model=1")
+            with zipfile.ZipFile(io.BytesIO(r.data)) as bundle:
+                self.assertTrue(all("第2-3幅" in name for name in bundle.namelist()))
+                doc = next(name for name in bundle.namelist() if name.endswith(".docx"))
+                with zipfile.ZipFile(io.BytesIO(bundle.read(doc))) as word:
+                    self.assertIn("原书第 2 页", word.read("word/footer1.xml").decode())
+                    self.assertNotIn("word/footer3.xml", word.namelist())
+
     def test_stop_and_resume(self):
         with (
             TemporaryDirectory() as temp,
@@ -541,7 +691,9 @@ class Workflow(unittest.TestCase):
                 data = z.read(p)
                 if p.endswith("docx"):
                     doc = zipfile.ZipFile(io.BytesIO(data))
-                    self.assertIn(b"PAGE", doc.read("word/footer1.xml"))
+                    self.assertIn(
+                        "原书第 1 页 · 右", doc.read("word/footer1.xml").decode()
+                    )
                     self.assertIn(b"PDF_2_Leaf_3_P_2", doc.read("word/document.xml"))
                     self.assertEqual(
                         b"tbRl" in doc.read("word/document.xml"), "竖排" in p

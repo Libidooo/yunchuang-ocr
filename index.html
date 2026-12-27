@@ -71,7 +71,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <details class="rail" open id="proofing"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5" fill="#fff7e5"/><path d="m16 16 6 6M6 10l3 3 5-6"/></svg><span id="issues">本页核对</span></summary><div class="proofBody"><div id="list"></div></div></details>
 <details class="rail" open id="modelPanel"><summary class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg>模型原文</summary><pre tabindex="0" aria-label="模型原文与阅读方向" id="raw"></pre></details></aside>
 <section><div id="empty" class="blank"><svg viewBox="0 0 220 144" fill="none" stroke="#486556" stroke-width="1.8"><circle cx="110" cy="72" r="70" fill="#edf0e6" stroke="none"/><path d="M15 30Q65 12 110 37Q155 12 205 30V123Q152 110 110 134Q68 110 15 123Z" fill="#ddd3b6"/><path d="M20 22Q65 7 110 30Q155 7 200 22V116Q152 103 110 127Q68 103 20 116Z" fill="#fffdf2"/><path d="M110 30V127M29 32Q69 21 99 38V109Q69 94 29 104ZM191 32Q151 21 121 38V109Q151 94 191 104Z"/><path stroke-dasharray="3 3" stroke-width="3" d="M40 39v55M50 38v56M60 38v39M70 38v56M80 40v55M90 43v38M132 44v52M142 41v54M152 38v38M162 38v55M172 38v40M182 39v54"/><path fill="#b74f35" stroke="none" d="M163 81h14v15h-14z"/></svg><h2>拖入古籍 PDF，开始校勘</h2><p class="muted">支持多册排队识别，逐页对照书影，导出横竖排 Word 与语料</p><button class="primary" onclick="$('files').click()">选择本地 PDF</button></div>
-<div id="desk" hidden><div class="control"><nav><h2 id="title"></h2><span id="stats" class="muted"></span><button class="push" id="stopOCR" hidden>停止识别</button><button id="retry" hidden>重试失败页</button></nav><nav class="hint"><button id="prev">上一页</button><input id="page" aria-label="书影序号" type="number" min="1"><span id="count"></span><button id="next">下一页</button><button id="redo" disabled>重新识别本页</button><button id="nextPriority" title="跳到下一幅重点未核对书影，末幅后从头查找">下一重点核对页</button><small class="push" id="dirty"></small><div class="actions"><button id="first" title="下载当前已识别部分、整本或批量导出">下载校勘稿</button><button id="save">保存待校</button><button id="check" class="primary">核定并下一页</button></div></nav>
+<div id="desk" hidden><div class="control"><nav><h2 id="title"></h2><span id="stats" class="muted"></span><button id="singleOCR" hidden>识别指定页</button><button id="stopOCR" hidden>停止识别</button><button id="retry" hidden>重试失败页</button></nav><nav class="hint"><button id="prev">上一页</button><input id="page" aria-label="书影序号" type="number" min="1"><span id="count"></span><button id="next">下一页</button><button id="redo" disabled>重新识别本页</button><button id="nextPriority" title="跳到下一幅重点未核对书影，末幅后从头查找">下一重点核对页</button><small class="push" id="dirty"></small><div class="actions"><button id="first" title="下载当前已识别部分、整本或批量导出">下载校勘稿</button><button id="save">保存待校</button><button id="check" class="primary">核定并下一页</button></div></nav>
 </div><div class="split"><div class="card"><div class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#fffdf0"/><path d="M7 7v10m5-10v7m5-7v10"/></svg>原始书影<small id="pos"></small><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div><nav><button id="full" aria-expanded="false" aria-controls="cuts">▸ 检查切分</button><button class="push" id="minus">−</button><button id="fit">适宽</button><button id="plus">＋</button></nav><div class="viewer"><div id="paper"><img id="scan" alt="原始书影"><div id="cuts" hidden></div></div></div><div id="cutKey" hidden></div></div>
 <div class="card"><div class="bar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path fill="#ffe394" d="M3 21l1-6L17 2l5 5-13 13z"/><path d="M4 15l5 5m5-15 5 5M3 21l3-1-2-2z"/></svg>校订文本<span id="state" role="status"></span><button class="push" id="schOpen">字形与考释</button><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div><nav><select id="direction" aria-label="校对方向"><option value="vert">竖排</option><option value="horizontal">横排</option></select><button id="missing" title="选中文字改为一个缺字框，未选中时在光标处插入">〓 缺字</button><button id="note">标夹注</button><button id="stamp">标印章</button><button id="unwrap">取消标记</button><button id="restore" title="恢复原识别">恢复原文</button></nav><div id="editor"><div aria-hidden="true" id="mirror"></div><textarea spellcheck="false" aria-label="校订文本" id="text"></textarea></div></div></div>
 <nav id="downloads"><div id="legend"><span><i class="tone0"></i>重点</span><span><i class="tone1"></i>留意</span><span><i class="tone2"></i>轻微</span></div><button id="colors">隐藏疑字</button><span class="push muted" id="scope"></span></nav></div></section></main><div id="notice"></div>
@@ -88,22 +88,34 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <button id="schAdd" class="primary">保存到本地</button><p class="muted">不改校订原文。正文变动后，旧记录保留备查，重新收录前不参与导出。</p></div></div>
 <h3>本幅记录</h3><div id="schList"></div></div>
 <div id="archive" hidden><nav><input id="schQuery" placeholder="按原字、检索字或考释查找"><button id="schFind">查找</button></nav><p class="muted">跨书目显示最近 40 条，含历史记录。点出处回到书影核实。</p><div id="schResults"></div></div>
-<div id="share" hidden><button id="shareHelp" aria-haspopup="dialog">协作者共建库 · 投稿指南</button><p>提交到公开仓库 Libidooo/yunchuang-ocr 的 contributions/records，由协作者审核。不会上传 PDF、整页书影或本地书库。公开分支和历史可能长期保留。</p>
-<p class="muted">首次使用请安装 GitHub CLI，运行 gh auth login。没有写入权限时请先在 GitHub 上 Fork 本项目，保留原仓库名。</p>
-<label>公开题名<input id="schTitleInput" maxlength="150" placeholder="请手填题名与版本，不自动使用文件名"></label>
-<label>提交范围<select id="schScope"></select></label><label><input type="checkbox" id="schImages"> 附上所选记录的字形小图及框选坐标</label>
-<p id="schGate"></p><button id="schPreview">预览公开稿</button>
-<div id="schConfirm" hidden><pre id="schJSON"></pre><div id="schPictures"></div>
-<label><input type="checkbox" id="schConsent"> 我已核对上方内容，确认有权以当前 GitHub 账号公开提交</label>
-<button class="primary" id="schSend" disabled>一键提交 GitHub 审核</button></div><p id="schReceipt" role="status"></p></div>
+<div id="share" hidden><nav><button id="shareHelp">共建操作指南</button><span id="accessStatus" role="status"></span><button id="verifyAccess" class="push">验证协作者身份</button></nav>
+<p>仅限受邀的私有库协作者。验证只检查 GitHub 账号和仓库权限，不上传书稿。</p>
+<div id="shareForm" hidden>
+<label>成果类型<select id="shareType"><option value="readings">单条考释 · 字词与释读</option><option value="page">单幅校勘 · 本幅文字与考释</option><option value="book">整书成果 · 全套 ZIP 与书目</option></select></label>
+<label id="readingChoice">选择考释<select id="schScope"></select></label>
+<label><span id="titleLabel">文献题名与版本 *</span><input id="schTitleInput" maxlength="150" required placeholder="请手填，不自动使用文件名"></label>
+<div id="bibliography" hidden><label>作者 *<input id="bookAuthor" required maxlength="150" placeholder="如：佚名、未知"></label><label>出版社 *<input id="bookPress" required maxlength="150" placeholder="出版社、刻书机构或未知"></label><label>出版年代 *<input id="bookYear" required maxlength="150" placeholder="如：清光緒二十三年、1986、未知"></label>
+<p>四项均必填，不详请填「未知」。繁体字、年号按原样保存。整书含全套导出、模型原文和已保存的有效字图，不含源 PDF、整页书影或书库数据库。</p></div>
+<label id="imageOption"><input type="checkbox" id="schImages"> 附上所选记录的字形小图及框选坐标</label>
+<p id="schGate"></p><button id="schPreview">预览投稿</button>
+<div id="schConfirm" hidden><pre id="schJSON"></pre><div id="schPictures"></div><button id="inspectBook" hidden>下载本次 ZIP 核对</button>
+<label><input type="checkbox" id="schConsent"> 我已核对内容与授权，同意将这份材料提交到私有库，供库内协作者查看</label>
+<button class="primary" id="schSend" disabled>一键提交 GitHub 审核</button></div><p id="schReceipt" role="status"></p></div></div>
 </dialog>
+<dialog id="scanDialog" aria-labelledby="scanTitle">
+<nav><h2 id="scanTitle"></h2><button class="push" id="scanClose" aria-label="关闭">×</button></nav>
+<form id="scanForm"><nav><label for="scanN" id="scanLabel"></label><input type="number" id="scanN" required min="1" style="width:80px;background:white"><label id="endLabel" for="scanEnd">至</label><input type="number" id="scanEnd" aria-label="结束幅" min="1" style="width:80px;background:white"><span id="scanTotal"></span></nav>
+<p class="muted" id="scanHint"></p><p id="scanError" role="alert" style="color:#962733"></p>
+<nav><button type="button" id="scanFirst"></button><button class="push primary" id="scanStart">开始识别</button></nav></form></dialog>
 <dialog id="redoDialog" aria-labelledby="redoTitle"><nav><h2 id="redoTitle"></h2><button class="push" id="closeRedo" aria-label="取消">×</button></nav>
 <p>只识别当前书影，不改变切分。普通页面无需画框，直接开始即可。红框跳过插图，绿框先读释文，正文不用框。</p><nav><select id="zoneMode" aria-label="框选用途"><option value="0">红框 · 跳过拓片</option><option value="1">绿框 · 先读释文</option></select><button id="clearZone">清除当前框</button><button class="push" id="zoneHelp">如何框选？</button></nav>
 <canvas id="maskCanvas"></canvas><nav><span class="muted" id="maskLabel"></span><button class="push" id="clearMask">清除框选</button></nav>
 <p id="redoWarning"></p><nav><button id="undoOCR">恢复上次旧稿</button><button id="cancelRedo" class="push">取消</button><button class="primary" id="startRedo">开始重新识别</button></nav></dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle">
 <nav><h2 id="exportTitle"></h2><button class="push" id="closeDialog" aria-label="关闭">×</button></nav>
-<p id="bookInfo"></p><fieldset><legend>导出范围</legend><select id="range" aria-label="导出范围"><option value="book">当前整本</option><option value="all">全部已完整识别书目（ZIP）</option></select></fieldset><fieldset><legend>文本版本</legend><select id="version" aria-label="文本版本"><option value="saved">校勘稿 · 含已保存修改</option><option value="raw">原始识别文本 · 不含人工修改</option></select></fieldset><p class="muted" id="edition"></p>
+<p id="bookInfo"></p><fieldset><legend>导出范围</legend><select id="range" aria-label="导出范围"><option value="book">当前整本</option><option value="interval">指定区间</option><option value="all">全部已完整识别书目（ZIP）</option></select>
+<div id="downloadBounds" hidden><nav style="margin-top:10px"><label for="exportStart">第</label><input type="number" id="exportStart" aria-label="起始幅" min="1" required style="width:78px;background:white"><label for="exportEnd">至</label><input type="number" id="exportEnd" aria-label="结束幅" min="1" required style="width:78px;background:white"><span>幅</span></nav>
+<p class="muted">按书影序号选取，含首尾。区间内须全部识别完成，无需人工核定。</p></div></fieldset><fieldset><legend>文本版本</legend><select id="version" aria-label="文本版本"><option value="saved">校勘稿 · 含已保存修改</option><option value="raw">原始识别文本 · 不含人工修改</option></select></fieldset><p class="muted" id="edition"></p>
 <fieldset id="formats"><legend>文件格式</legend><select id="format" aria-label="文件格式"><option value="word">Word 文档（.docx）</option><option value="md">Markdown（.md）</option><option value="jsonl">JSONL 语料</option><option value="review" id="reviewOption">待核清单（.txt）</option><option value="glyphs">生僻字报告（.txt）</option><option value="model">模型原文（.txt）</option><option value="zip">全套 ZIP</option></select></fieldset>
 <fieldset id="orientations"><legend>Word 排版</legend><label><input type="radio" name="orientation" value="vertical" checked>竖排</label><label><input type="radio" name="orientation" value="horizontal">横排</label><label id="both"><input type="radio" name="orientation" value="both">横竖两版</label></fieldset>
 <fieldset id="lineOptions"><legend>书影内换行</legend><label><input type="radio" name="lines" value="keep" checked>保留原换行</label><label><input type="radio" name="lines" value="flow">连续排文</label></fieldset>
@@ -127,7 +139,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <p><b>③ 逐幅转写。</b>本机使用通古 OCR（jzzh2004/TongGuOCR）识别各幅书影，输出文字和阅读方向标记。左侧「本页核对」下方的「模型原文」保留这些标记，供核查断行和夹注。</p>
 <p><b>④ 生成可校订文本。</b>程序按方向标记断行，结合规则标出部分夹注和印章候选，统一缺字符号，再提示疑字、重复或异常短行。自动标记可能有误，请对照书影判断。</p>
 <p><b>⑤ 保存与导出。</b>原始记录和人工校订分别保留。导出时按书影顺序排版，每幅仍能追溯到上传的 PDF 原页。</p></article>
-<article id="g1" hidden><h3>从一本 PDF 开始</h3><p><b>删除书目：</b>向左拖动书名，露出红色「删除」，点击后再次确认。右滑收起，也可用键盘 ← 展开、Esc 收起。正在识别的书先停止。删除会清除书库副本、整册校对记录及本地考释和字图，无法撤销，不影响原始文件。</p><p><b>更新工作台：</b>打开网页时自动检查 GitHub main。出现「有可用更新」时，先保存所有页面，停止识别，点击并确认，重启后继续校对。更新不替换书库和权重。离线可照常使用。</p><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别有夹注或印章、「重点」达到 10 处、「留意」达到 20 处，满足任一条件就列入重点核对。两类数量不相加，「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下的「重点未核对 ↗」，直接打开书影并选中重点文字。再次点击跳到下一幅重点书影，末幅后回到首幅。只有一幅时，重复点击会逐处定位。想检查本幅，点左侧「本页核对」中的疑字、夹注或印章。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。点「继续识别」从未完成的书影接续。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
+<article id="g1" hidden><h3>从一本 PDF 开始</h3><p><b>删除书目：</b>向左拖动书名，露出红色「删除」，点击后再次确认。右滑收起，也可用键盘 ← 展开、Esc 收起。正在识别的书先停止。删除会清除书库副本、整册校对记录及本地考释和字图，无法撤销，不影响原始文件。</p><p><b>更新工作台：</b>打开网页时自动检查 GitHub main。出现「有可用更新」时，先保存所有页面，停止识别，点击并确认，重启后继续校对。更新不替换书库和权重。离线可照常使用。</p><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别有夹注或印章、「重点」达到 10 处、「留意」达到 20 处，满足任一条件就列入重点核对。两类数量不相加，「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下的「重点未核对 ↗」，直接打开书影并选中重点文字。再次点击跳到下一幅重点书影，末幅后回到首幅。只有一幅时，重复点击会逐处定位。想检查本幅，点左侧「本页核对」中的疑字、夹注或印章。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。</p><p><b>识别指定页：</b>默认起止都是当前幅，只处理这一幅。修改结束幅可选区间，例如 20 至 30 包含首尾，自动跳过已识别的书影，区间外不变。已完成的书影请用「重新识别本页」。</p><p><b>继续识别：</b>默认从当前查看的书影开始，也可修改起点或点「从首个暂停处」。只接续起点及其后暂停的书影，不覆盖已完成的稿件。「已识别到」表示从头连续完成的位置，跳过中间书影单独完成的另计。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
 <article id="g2" hidden><h3>先看版心，再看四边</h3><p>「原始书影」显示当前幅的扫描图，标题标明原 PDF 页和分幅位置。展开「检查切分」，在完整原页上看切线是否压住版心、夹注或边栏文字。用「＋」放大、「−」缩小，「适宽」恢复到窗口宽度。</p><figure><div class="sample"><b>2</b><b>1</b><b>4</b><b>3</b></div><span>四幅示例：右上 → 左上 → 右下 → 左下。红框是当前书影，点击其他编号切换。</span></figure><p>收起后继续单幅校对。切分框仅供查看，不能拖动。若整册版式判断有误，可指定正确版式重新导入；原有校订不会自动转移。</p><p>「上一页」「下一页」按书影顺序移动。在中间输入序号跳到指定幅，不是跳到 PDF 页。「下一重点核对页」只跳到本册中已识别、未核定的重点书影，并选中重点文字。到末尾后从头查找。</p></article>
 <article id="g3" hidden><h3>左侧看书影，右侧改文字</h3><p>「校订文本」标题旁显示当前书影的状态：棕黄「待核对」、红色「重点未核对」、绿色「已核定」。点「下一重点核对页」跳到下一幅，点左侧「本页核对」中的条目定位本幅文字。</p><p>点击「本页核对」里的疑字定位原文。「夹注 · 数量」「印章 · 数量」分别统计本幅标记。重复点击可依次选中同类标记。颜色从 <em class="tone0">重点</em>、<em class="tone1">留意</em> 到 <em class="tone2">轻微</em> 逐级变浅。「隐藏疑字」关闭色标，「显示疑字」重新打开。</p><p>横排与竖排只改变阅读方向。「恢复原文」会覆盖编辑框，保存后才写入。</p>
 <h4>字形与考释</h4><p>先保存，再选中原字，点击「字形与考释」。可框取书影里的字形，填写检索字和依据。原文不变，JSONL 同时保留校订原文和检索文本。未编码字可选中单个 〓 并框图，勾选用字图导出。切勿将仅仅显示不出的字改成 〓。改动正文后，旧记录留在本地备查，需要重新收录。删除书目将同时删除相关字图与考释。</p><p>想分享考释或参与审阅？请看「07 协作者共建库」。</p><h4>原书异写，模型却给了常用字</h4><p>此类误读不能靠编码自动判断。选中单字（含 〓），点「字形与考释」。如有预选框，请对照原书；无框或框不准时手动画框。选择异体字、俗字等类别，勾选「导出 Word / Markdown 时在此处使用字图和释字」并保存到本地。原码和检索字分开保存。未确认的候选图不会进入导出稿。改动正文后需重新核对字图。</p><h4>字图与释字</h4><p>横排、竖排 Word 和 Markdown 都会在图旁显示可复制的文字。填写「释字 / 规范检索字」后，导出为〔释字：在〕。留空则参考同书已有的相同字图、当前校订字或同书平行文，标作〔拟释：在〕；证据不足时写〔拟释：未详〕。拟释不会改写校订原文。AI 接口的 vector_text 单列含拟释的纯文本，严格检索仍用 search_text。</p><h4>私用码｜原书有字，屏幕却是叉框</h4><p>先看左侧「本页核对」。若标为「私用字」或「候选字图」，点它定位，再点「字形与考释」。私用码没有统一字形，不能直接当作缺字。符合条件的竖排页会尝试显示原书字图，红色下划线表示尚未确认，不会自动写入校本。</p><p>检查红框是否只圈住目标字，不准就重新拖框。保留「未编码字」，需要在 Word 和 Markdown 显示原字图时勾选用字图导出，点「保存到本地」。检索字存疑可留空，原码仍会保留在 JSONL 中。</p><h4>缺字与字体</h4>
@@ -151,33 +163,33 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <p><b>怎样画框？</b>选「红框 · 跳过拓片」，从拓片左上角按住鼠标，拖到右下角松开。需要先读释文时，再选「绿框 · 先读释文」，一次框住全部释文。两框不要重叠。</p>
 <p>每种颜色只能画一个框。重画会替换同色框；「清除当前框」只删所选颜色，「清除框选」同时删掉两个。确认后点「开始重新识别」。</p>
 <p class="caution"><b>结果不理想？</b>成功后需重新核对，原图不变。再次打开「重新识别本页」并点「恢复上次旧稿」，可撤回最近一次重识别，但会替换此后的修改。失败时旧稿自动保留。</p></article>
-<article id="g4" hidden><h3>逐幅保存，随时下载</h3><p><b>模型原文：</b>在「文件格式」选「模型原文」单独下载 TXT。也可勾选「同步下载模型原文」，与所选文件一起打包。选校勘稿时另附一份用已保存文字、保留原方向代码的副本。不能可靠对齐的书影会注明并保留原文。原始识别文本是整理过的初稿，不同于模型原文。</p><p>还需核对时点「保存待校」，确认无误后点「核定并下一页」。切换书影前先保存。「下一重点核对页」会跳过普通待校页和已核定页。</p><p>有一幅识别成功就能点「下载校勘稿」。未完成的书默认下载本册已识别部分，包括尚未核定的书影。按原顺序跳过失败、暂停和识别中的书影，不需停止识别。整册完成后默认下载整本。默认竖排 Word，保留原换行。可改横排或连续排文，也可选择原始识别文本，无需逐幅核定。</p><p>「保留原换行」保留幅内分行，「连续排文」只合并同一幅的各行。待核清单只列未核定书影。阅读用 Word，纯文本整理用 Markdown，逐段入库用 JSONL。批量 ZIP 只包含完整识别的书目。</p><figure>「原 PDF 第 1 页」指上传文件的第一页，封面也计入。它与古籍版心页码、书影序号及 Word 页脚相互独立。</figure><p>批量打包书影和校勘证据、接入实体抽取或向量库，请看「08 AI 自动化接口」。</p></article>
+<article id="g4" hidden><h3>逐幅保存，随时下载</h3><p><b>模型原文：</b>在「文件格式」选「模型原文」单独下载 TXT。也可勾选「同步下载模型原文」，与所选文件一起打包。选校勘稿时另附一份用已保存文字、保留原方向代码的副本。不能可靠对齐的书影会注明并保留原文。原始识别文本是整理过的初稿，不同于模型原文。</p><p>还需核对时点「保存待校」，确认无误后点「核定并下一页」。切换书影前先保存。「下一重点核对页」会跳过普通待校页和已核定页。</p><p>有一幅识别成功就能点「下载校勘稿」。未完成的书默认下载本册已识别部分，包括尚未核定的书影。按原顺序跳过失败、暂停和识别中的书影，不需停止识别。整册完成后默认下载整本。</p><p><b>只下载指定区间：</b>在「导出范围」选「指定区间」，按书影序号输入起止幅，首尾都包含。两端相同可下载单幅。点击下载时逐幅核验，缺少的幅号会列出，不生成残缺文件。用「识别指定页」补齐后再下载，无需等待全册识别或人工核定。</p><p>默认竖排 Word，保留原换行。可改横排或连续排文，也可选择原始识别文本，无需逐幅核定。</p><p>「保留原换行」保留幅内分行，「连续排文」只合并同一幅的各行。待核清单只列未核定书影。阅读用 Word，纯文本整理用 Markdown，逐段入库用 JSONL。批量 ZIP 只包含完整识别的书目。</p><figure>Word 下方居中的「原书第 1 页」指上传 PDF 的第一页，封面也计入，不是古籍版心号或 Word 排版页码。对开、四幅另标方位，同幅续页沿用同一来源。</figure><p>批量打包书影和校勘证据、接入实体抽取或向量库，请看「08 AI 自动化接口」。</p></article>
 
 <article id="g6" hidden><h3>协作者共建库</h3>
-<p>在「校订文本」旁点<b>「字形与考释 → 共建 · GitHub」</b>。你可以分享一条考释，也可以分享一幅校勘稿。只做本地校勘，无需登录或投稿。</p>
-<p class="caution"><b>提交后就可能公开。</b>稿件写入公开分支时，别人就可能看到，不必等审核通过。请勿提交私人信息或无权公开的材料。删除本地记录不能撤回公开历史。</p>
-<h4>一、首次投稿，先连接 GitHub</h4>
-<p>安装 <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a>。打开 Windows PowerShell 或 Mac 终端，输入 <code>gh auth login</code> 并回车。选 GitHub.com，按提示在浏览器授权。再运行 <code>gh auth status</code> 核对账号。工作台里不用填密码。</p>
-<p>没有项目写入权限？到<a href="https://github.com/Libidooo/yunchuang-ocr" target="_blank" rel="noopener noreferrer">项目主页</a>点「Fork → Create fork」，在自己账号下保留原仓库名 yunchuang-ocr。已有这份副本或有写入权限，可跳过。</p>
-<h4>二、收录考释，核定书影</h4>
-<p>以「峯」为例：点「保存待校」，在校订文本里选中「峯」，点「字形与考释 → 本幅考释」。选「异体字」，在「规范检索字」填「峰」，写明考释与依据。可在左侧框取单字，点「保存到本地」。只交本幅全文可以跳过收字。</p>
-<figure><span><b>校订原文：山峯</b>　→　<b>检索文本：山峰</b><br>检索字不改原文。存疑就留空，在考释中说明异说。</span></figure>
-<p>关闭考释窗口，核对整幅，点「核定并下一页」。<b>自动翻页后，点「上一页」回到刚才那幅。</b>已核定的书影可直接投稿，不要再点「保存待校」。</p>
-<h4>三、选定公开范围</h4>
-<p>回到「字形与考释 → 共建 · GitHub」，手填「公开题名」，写清书名和版本。再选「提交范围」：</p>
-<p><b>单条：</b>按行号和原字选中那条考释。只公开该条及出处，不附本幅全文。</p>
-<p><b>本幅全文：</b>公开当前书影的全部校订原文、规范检索文本和有效考释。若一页 PDF 切成四幅，只交当前这一幅。</p>
-<p>字图与坐标默认不传。确认有权分享图像后，才勾选「附上所选记录的字形小图及框选坐标」。请检查每张小图的边界。不会附上 PDF、整页书影、模型原文或本地书库。</p>
-<h4>四、预览、确认、跟进</h4>
-<p>点「预览公开稿」，对照题名、原 PDF 页码、书影序号、原字、释读和附图。改过选项要重新预览。确认内容及授权无误，勾选确认框，点「一键提交 GitHub 审核」。</p>
-<p>点「查看 GitHub 审核记录」打开审核单（Pull Request），在讨论区补充署名、版本来源和授权范围。提交不直接改主分支，也不会把别人的稿件自动导入你的书库。</p>
-<h4>五、协作者怎样审阅？</h4>
-<p>进入<a href="https://github.com/Libidooo/yunchuang-ocr/pulls" target="_blank" rel="noopener noreferrer">审核列表</a>，点开稿件，在「Files changed」确认只有 contributions/records/ 下预期的稿件。核对版本、页序、字形、考释依据和授权。存疑时在「Conversation」留言，请投稿人补证，保留异说。审阅通过后由维护者合并到<a href="https://github.com/Libidooo/yunchuang-ocr/tree/main/contributions" target="_blank" rel="noopener noreferrer">共建库</a>。</p>
-<details><summary>无法预览、找不到单条，或提交中断？</summary>
-<p><b>预览按钮灰色：</b>检查当前书影是否已经核定，尤其注意自动翻页。</p>
-<p><b>找不到单条：</b>确认考释保存在这一幅。正文改动后旧记录只供参考，请重选原字并重新收录。</p>
-<p><b>稿件超过 900 KB：</b>取消附图或改交单条，再次预览。</p>
-<p><b>网络中断：</b>先查看审核列表。保持稿件内容不变重试，已有审核单会返回原链接。需更正时请在原审核单联系维护者。</p></details></article>
+<p>日常识别、校勘、下载不需要登录。<a href="https://github.com/Libidooo/yunchuang-library" target="_blank" rel="noopener noreferrer">私有共建库</a>仅限受邀协作者。请勿在公开软件仓库提交文献。</p>
+<h4>一、接受邀请并验证账号</h4>
+<p>把 GitHub 用户名交给管理员。管理员在私有库 Settings → Collaborators → Add people 发出邀请。登录受邀账号接受邀请。拥有公开软件仓库的 Fork 不代表能进入共建库。</p>
+<p>安装 <a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer">GitHub CLI</a>，在 PowerShell 或终端运行 <code>gh auth login</code>，选 GitHub.com，在浏览器授权。用 <code>gh auth status</code> 核对账号。不必在工作台填密码。</p>
+<p>打开已识别的书影，保存修改。点<b>「字形与考释 → 共建 · GitHub → 验证协作者身份」</b>，出现「协作者 · 用户名」后选择成果类型。验证仅检查权限，不上传文献。</p>
+<h4>二、单条考释 · readings</h4>
+<p>保存正文，选中原字或短语，点「字形与考释 → 本幅考释」。填写释读和依据，必要时框字，点「保存到本地」。核对全幅，点「核定并下一页」，翻页后返回原幅。已核定的书影不要再点「保存待校」。</p>
+<p>验证身份后选「单条考释」，按原字和行号选记录，填写题名与版本。只交该条及出处，不含整幅正文。若改过正文，旧考释需重新收录。</p>
+<h4>三、单幅校勘 · pages</h4>
+<p>回到已核定的目标书影，选「单幅校勘」，填题名与版本。提交本幅校订原文、检索文本及全部有效考释。对开、四幅只交当前这一幅。单条和单幅默认不附图，按需勾选字图和坐标。</p>
+<h4>四、整书成果 · books</h4>
+<p>全册须识别成功，<b>不必全部人工核定</b>。有暂停或失败时用「识别指定页」补齐，或点「重试失败页」。从本册任一已识别书影进入，选择「整书成果」。</p>
+<p><b>书名：</b>照录所用版本，必要时注明卷册。<br><b>作者：</b>照录署名，可注明撰、编、校。<br><b>出版社：</b>可填书坊、刻印机构。<br><b>出版年代：</b>可填清光緒二十三年、民國二十六年或公元年份，不转换繁简、年号。</p>
+<figure>四项均必填。哪一项不详，就在那一项填「未知」。请填写本次所用版本的出版年代，而非成书年代。</figure>
+<p>点「预览投稿」，核对总幅数、未核定数量和文件清单。点「下载本次 ZIP 核对」查看即将提交的文件，此时尚未上传。</p>
+<p>整书含书目 JSON、横竖排 Word、Markdown、JSONL、待核清单、生僻字报告、模型原文、校勘文字与方向标记及有效字图。未核定文字和考释备注也会共享。不附源 PDF、整页书影、书库数据库或模型权重。</p>
+<h4>五、确认并提交</h4>
+<p>单条、单幅也要点「预览投稿」，逐项检查题名、来源页、释读、附图。确认账号和共享授权，勾选确认框，点「一键提交 GitHub 审核」。完成后点「查看 GitHub 审核记录」。更改内容或切换账号须重新预览。</p>
+<p class="caution">上传后其他库内协作者就可查看。整书 ZIP 先放入私有 Releases，审核单只提交书目和附件链接。删除本地材料不会撤回远端副本。</p>
+<h4>六、审阅、退修和取用</h4>
+<p>打开<a href="https://github.com/Libidooo/yunchuang-library/pulls" target="_blank" rel="noopener noreferrer">私有审核列表</a>，在 Files changed 确认仅新增对应分类的一份 JSON。核对出处、授权、字形和依据。整书点「下载整书 ZIP」，比对书目、清单、核定数，抽查首尾页及页码。</p>
+<p>在下载目录校验附件 SHA-256，与书目 sha256 比较。Windows 用 <code>Get-FileHash .\book.zip -Algorithm SHA256</code>，Mac 用 <code>shasum -a 256 book.zip</code>。</p>
+<p>有疑问在 Conversation 留言。投稿人本地修改后重新预览提交，注明新旧审核单链接。维护者关闭旧单，核准后合并。以 main 分类目录为收录依据；从 books 书目中的 download 链接下载整书，不会自动写入本地书库。</p>
+<details><summary>不能进入、提交失败或需要撤回？</summary><p>先检查邀请、登录账号和私有库写入权限。单条或单幅超过 900 KB 请取消附图或改交单条。整书预览失效请重新生成。中断时先查审核列表和 Releases；原预览未变可重试。若有同名草稿或需撤回，请管理员同时检查分支、审核单及附件。</p></details></article>
 <article id="g7" hidden><h3>AI 自动化接口</h3>
 <p>把已校订的内容交给外部 AI、向量库或知识图谱工具。芸窗负责整理原文和出处，实体分类与抽取规则由你们的程序执行。</p>
 <h4>一、先打一个证据包</h4>
@@ -305,7 +317,7 @@ function renderShelf(){
   meter.children[1].style.width=100*v.failed/v.total+'%';
   meter.title=`成功 ${v.done} 幅 · 失败 ${v.failed} 幅 · 未完成 ${remaining} 幅`;
   const [progress,priority]=counts.children;
-  progress.textContent=`${v.paused?"已停止":"识别"} ${v.done}/${v.total} · `;
+  progress.textContent=`${v.paused&&!activeOCR(v)?"已停止":"识别"} ${v.done}/${v.total} · `;
   priority.textContent=`重点未核对 ${v.priority_count}`;
   priority.disabled=!v.priority_count;
   priority.title=v.priority_count?'跳到重点未核对书影并选中文字':'暂无重点未核对书影';
@@ -322,8 +334,12 @@ function renderShelf(){
  for(const el of old.values())el.remove();
 }
 async function refresh(){if(updating)return;let d=await api('/status');books=d.books;if(b&&!book()){if(!dirty)location.replace(location.pathname);return}renderShelf();if(!b&&books.length){const params=new URLSearchParams(location.search),chosen=books.find(x=>x.id===params.get('book'));return go(chosen?.id||books[0].id,chosen?parseInt(params.get('leaf')):1)}if(b){stats();if(row&&row.state!='done'&&!dirty)await load()}}
-function book(){return books.find(v=>v.id===b)}function stats(){let v=book();$('stats').textContent=`已核定 ${v.checked} / ${v.total} 幅`+(v.redoing?' · 单页重识别中':v.paused?' · 已停止，剩余 '+v.paused+' 幅':v.running?' · 正在识别第 '+v.running+' 幅':'');
- const stop=$('stopOCR');stop.hidden=v.done+v.failed===v.total;stop.textContent=v.paused&&!v.redoing?'继续识别':'停止识别';stop.classList.toggle('resume',!!v.paused&&!v.redoing);$('retry').hidden=!v.failed||!!v.paused;$('first').disabled=!v.done&&!books.some(x=>x.done===x.total);if(dialog.open)updateDownload();
+function book(){return books.find(v=>v.id===b)}function activeOCR(v){return !!(v.running||v.next_queued||v.redoing)}
+function stats(){
+ const v=book(),active=activeOCR(v),front=(v.first_missing??(v.total+1))-1,extra=v.done-front;
+ $('stats').textContent=v.redoing?'单页重识别中':v.running?`正在识别第 ${v.running} 幅`:v.next_queued?`第 ${v.next_queued} 幅排队中`:v.done===v.total?'全册已识别':front?`已识别到第 ${front} 幅`+(extra>0?` · 另 ${extra} 幅`:''):v.done?`已单独识别 ${v.done} 幅`:'尚未识别';
+ const stop=$('stopOCR');stop.hidden=!active&&!v.paused;stop.textContent=active?'停止识别':'继续识别';stop.title=active?'停止本册识别':`从当前第 ${n} 幅继续，可更改起点`;stop.classList.toggle('resume',!active);
+ $('singleOCR').hidden=active||!(v.paused||v.failed);$('retry').hidden=!v.failed||active;$('first').disabled=!v.done&&!books.some(x=>x.done===x.total);if(dialog.open)updateDownload();
 $('scope').textContent=v.done===v.total?`本册共 ${v.total} 幅书影 · 逐幅保存`:`已识别 ${v.done}/${v.total} 幅 · ${v.done?"可下载已识别部分":"等待首幅完成"}`}
 const dialog=$('exportDialog'),format=$('format');
 function updateDownload(){
@@ -331,13 +347,14 @@ function updateDownload(){
  const current=book(),range=$('range'),ready=current.done===current.total;
  range.options[0].textContent=ready?'当前整本':`本册已识别部分（${current.done}/${current.total} 幅）`;
  range.options[0].disabled=!current.done;
- range.options[1].disabled=!books.some(v=>v.done===v.total);
+ range.options[2].disabled=!books.some(v=>v.done===v.total);
  if(range.selectedOptions[0].disabled)range.value=current.done?'book':'all';
- const initial=$('version').value==='raw',batch=range.value==='all',partial=!batch&&!ready;
+ const initial=$('version').value==='raw',batch=range.value==='all',bounded=range.value==='interval',partial=range.value==='book'&&!ready;
+ $('downloadBounds').hidden=!bounded;
  $('confirmDownload').hidden=range.selectedOptions[0].disabled;
  dialog.dataset.initial=initial?'1':'0';dialog.dataset.target=batch?'all':b;
  $('edition').textContent=initial?'不含核对色标，无需逐幅核定。':dirty?'当前修改尚未保存，请先保存或选择原始识别文本。':'包含未核定书影，每幅均标注原 PDF 页码和位置。';
- $('confirmDownload').textContent=batch?'导出全部':partial?`下载已识别的 ${current.done} 幅`:'导出整本';$('reviewOption').disabled=initial;$('formats').hidden=batch;
+ $('confirmDownload').textContent=batch?'导出全部':bounded?'下载指定区间':partial?`下载已识别的 ${current.done} 幅`:'导出整本';$('reviewOption').disabled=initial;$('formats').hidden=batch;
  if(initial&&format.value==='review')format.value='word';
  $('bookInfo').textContent=batch?`已完整识别 ${books.filter(v=>v.done===v.total).length} 册`:`${book().name} · 原 PDF ${row?.pdf_pages||'—'} 页，${book().total} 幅书影`;
  if(partial)$('bookInfo').textContent+=`。跳过未完成及失败书影，保留原页码。`;
@@ -351,14 +368,17 @@ function updateDownload(){
  if(!zip&&dialog.querySelector('[value=both]').checked)dialog.querySelector('[value=vertical]').checked=true;
  const orientation=dialog.querySelector('[name=orientation]:checked').value;
  const lines=dialog.querySelector('[name=lines]:checked').value;
+ const bounds=bounded?`/${$('exportStart').valueAsNumber}/${$('exportEnd').valueAsNumber}`:'';
  const params=new URLSearchParams({initial:dialog.dataset.initial,lines:review||report?'keep':lines,orientation});
  if(partial)params.set('partial','1');
  if(syncModel)params.set('model','1');
- $('confirmDownload').dataset.url=`/export/${dialog.dataset.target}/${word?orientation:kind}?${params}`;
+ $('confirmDownload').dataset.url=`/export/${dialog.dataset.target}/${word?orientation:kind}${bounds}?${params}`;
  $('formatHelp').textContent=model?'按原 PDF 页、位置和书影编号排列，不改变模型分行。':report?'按原 PDF 页、书影和行号列出可能需要扩展字体的字、码位及上下文。':review?'只列出尚未核定的书影。':(zip?'包含 Word、Markdown、JSONL'+(dialog.dataset.initial==='1'?'。':' 和待核清单。'):word?'每幅书影另起一页。':kind==='md'?'Markdown 保留原字和夹注、印章标记，不嵌入字体。显示取决于阅读器和本机字库。':'纯文本不区分横竖排。')+(lines==='flow'?'只合并同一幅内的文字，不跨页。':'保留识别或校订时的分行。');
  if(syncModel)$('formatHelp').textContent+=initial?' 另附模型原文。':' 另附模型原文和保留方向代码的校勘副本。无法对齐的书影会标明并保留原文。';
 }
 function showDownload(){
+ for(const el of [$('exportStart'),$('exportEnd')]){el.max=book().total;el.value=n}
+ delete $('exportEnd').dataset.custom;
  $('includeModel').checked=false;
  $('downloadMessage').textContent='';
  $('exportTitle').textContent='下载校勘稿';
@@ -367,12 +387,23 @@ function showDownload(){
  updateDownload();dialog.showModal()
 }
 let downloadRequest=null;
+$('exportStart').oninput=()=>{
+ if(!$('exportEnd').dataset.custom)$('exportEnd').value=$('exportStart').value;
+ $('downloadMessage').textContent='';updateDownload();
+};
+$('exportEnd').oninput=()=>{$('exportEnd').dataset.custom='yes';$('downloadMessage').textContent='';updateDownload()};
 dialog.onchange=()=>{$('downloadMessage').textContent='';updateDownload()};
 $('cancel').onclick=$('closeDialog').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>downloadRequest?.abort());
 $('confirmDownload').onclick=async()=>{
  const button=$('confirmDownload'),message=$('downloadMessage');
  if(downloadRequest)return;
+ if($('range').value==='interval'){
+  const start=$('exportStart'),end=$('exportEnd');
+  if(!start.reportValidity()||!end.reportValidity())return;
+  if(end.valueAsNumber<start.valueAsNumber){message.textContent='结束幅不能早于起始幅。';end.focus();return}
+  updateDownload();
+ }
  if(dirty&&!$('version').disabled&&$('version').value==='saved'){
   message.textContent='请先关闭弹窗并保存本页。';return
  }
@@ -386,6 +417,7 @@ $('confirmDownload').onclick=async()=>{
    const error=(await response.json().catch(()=>null))?.error;
    if(response.status===409&&url.includes('partial=1')&&error?.includes('尚无完整识别'))
     throw Error('后台版本较旧，请保存校稿、重启芸窗并刷新页面，再下载已识别部分。');
+   if(response.status===409&&$('range').value==='interval'&&error){message.textContent=error;message.scrollIntoView({block:'nearest'});return}
    throw Error(error||'没有收到有效文件，请刷新页面后重试。');
   }
   const encoded=disposition.match(/filename\*=UTF-8''([^;]+)/i);
@@ -403,7 +435,7 @@ $('confirmDownload').onclick=async()=>{
 };
 $('first').onclick=showDownload;
 function go(id,num,locate=false){if(!safe()){$('page').value=n;return}if(b!==id){b=id;renderShelf()}let v=book();n=Math.max(1,Math.min(num||1,v.total));row=null;$('state').textContent="";$('redo').disabled=true;$('empty').hidden=true;$('desk').hidden=false;$('title').textContent=v.name;$('page').value=n;$('page').max=v.total;$('count').textContent='/ '+v.total+' 幅';$('prev').disabled=n===1;$('next').disabled=n===v.total;$('full').disabled=true;$('cuts').replaceChildren();$('cutKey').hidden=true;$('pos').textContent='';mirror.replaceChildren();$('list').replaceChildren();$('list').parentElement.scrollTop=0;$('raw').textContent='';setImage();$('paper').parentElement.scrollTo(0,0);text.value='';text.disabled=true;stats();load(locate)}
-async function load(locate=false){let i=++seq,r=await api('/page/'+b+'/'+n);if(i!==seq||dirty)return;row=r;$('pos').textContent=`PDF ${r.meta.source_page||n}/${r.pdf_pages} · ${r.siblings.find(x=>x.n===n)?.position||'整页'}`;$('full').disabled=false;drawCuts();let ok=r.state==='done';$('redo').disabled=!ok;if(ok&&r.error)toast('重识别失败，已保留原稿：'+r.error);$('state').textContent=ok?(r.checked?'已核定':r.priority?'重点未核对':'待核对'):({redo:'重识别排队中',redoing:'正在重新识别',error:'识别失败',running:'识别中',queued:'排队中',paused:'已停止识别'})[r.state];$('state').dataset.tone=ok?(r.checked?'checked':r.priority?'priority':'pending'):(r.state==='error'?'priority':'');text.disabled=!ok;text.value=r.text;text.scrollLeft=text.scrollTop=0;showRare();if(locate)locatePriority();text.placeholder=r.error||(r.state==='paused'?'本册已停止识别，点「继续识别」从未完成处接续。':'等待本地模型识别…');const raw=$('raw');raw.replaceChildren();raw.scrollTop=0;
+async function load(locate=false){let i=++seq,r=await api('/page/'+b+'/'+n);if(i!==seq||dirty)return;row=r;$('pos').textContent=`PDF ${r.meta.source_page||n}/${r.pdf_pages} · ${r.siblings.find(x=>x.n===n)?.position||'整页'}`;$('full').disabled=false;drawCuts();let ok=r.state==='done';$('redo').disabled=!ok;if(ok&&r.error)toast('重识别失败，已保留原稿：'+r.error);$('state').textContent=ok?(r.checked?'已核定':r.priority?'重点未核对':'待核对'):({redo:'重识别排队中',redoing:'正在重新识别',error:'识别失败',running:'识别中',queued:'排队中',paused:'已停止识别'})[r.state];$('state').dataset.tone=ok?(r.checked?'checked':r.priority?'priority':'pending'):(r.state==='error'?'priority':'');text.disabled=!ok;text.value=r.text;text.scrollLeft=text.scrollTop=0;showRare();if(locate)locatePriority();text.placeholder=r.error||(r.state==='paused'?'本幅已暂停。可单独识别此页，或从当前书影继续。':'等待本地模型识别…');const raw=$('raw');raw.replaceChildren();raw.scrollTop=0;
  for(const fragment of (r.meta.blocks||[]).map(x=>x.raw).join('\n——\n').split(/(<[a-z_|]+>)/g)){if(/^<[a-z_|]+>$/.test(fragment)){let code=document.createElement('span');code.textContent=fragment;raw.append(code)}else raw.append(fragment)}for(let id of ['missing','stamp','unwrap','note','restore','save','check'])$(id).disabled=!ok;$('dirty').textContent=''}
 const redoDialog=$('redoDialog'),canvas=$('maskCanvas'),ctx=canvas.getContext('2d');
 let preview,zones,anchor,targetPage;
@@ -441,9 +473,40 @@ async function submitRedo(undo){
  finally{if(id===b&&num===n)await load();await refresh()}
 }
 $('startRedo').onclick=()=>submitRedo(false);$('undoOCR').onclick=()=>submitRedo(true);
+const scanDialog=$('scanDialog'),scanN=$('scanN'),scanEnd=$('scanEnd');
+function syncScan(){
+ $('scanError').textContent='';
+ if(scanEnd.disabled)return;
+ if(!scanEnd.dataset.custom)scanEnd.value=scanN.value;
+ scanEnd.min=scanN.value||1;
+ $('scanStart').textContent=scanEnd.value===scanN.value?'只识别这一幅':'识别此区间';
+}
+scanN.oninput=syncScan;
+scanEnd.oninput=()=>{scanEnd.dataset.custom='yes';syncScan()};
+function chooseScan(single){
+ if(!safe())return;
+ const v=book();scanDialog.dataset.mode=single?'range':'resume';scanDialog.dataset.book=b;
+ $('scanTitle').textContent=single?'识别指定页':'继续识别';
+ $('scanLabel').textContent=single?'第':'从第';scanN.max=scanEnd.max=v.total;scanN.value=n;
+ scanEnd.disabled=scanEnd.hidden=$('endLabel').hidden=!single;scanEnd.required=single;delete scanEnd.dataset.custom;
+ $('scanTotal').textContent=`幅 / 共 ${v.total} 幅`;
+ $('scanHint').textContent=`当前第 ${n} 幅。按切分后的书影序号填写。`+(single?'起止相同只识别一幅。修改结束幅可识别整个区间，含首尾，自动跳过已识别的书影。':'从指定位置往后识别，跳过已完成的书影。之前暂停的书影不会启动。');
+ $('scanFirst').hidden=!v.first_paused;$('scanFirst').textContent=`从首个暂停处 · 第 ${v.first_paused} 幅`;
+ $('scanFirst').onclick=()=>{scanN.value=v.first_paused;delete scanEnd.dataset.custom;syncScan()};
+ $('scanStart').textContent='从此处继续';syncScan();scanDialog.showModal();scanN.select();
+}
+$('scanClose').onclick=()=>scanDialog.close();$('singleOCR').onclick=()=>chooseScan(true);
+$('scanForm').onsubmit=async e=>{
+ e.preventDefault();const {book:id,mode}=scanDialog.dataset,num=scanN.valueAsNumber,button=$('scanStart'),range=mode==='range';button.disabled=true;
+ try{const d=await api(`/recognition/${id}/${mode}`,range?{n:num,end:scanEnd.valueAsNumber}:{n:num});
+ if(!d.changed){$('scanError').textContent=range?'所选书影均已识别，无需重复识别。':'从这一幅往后没有暂停的书影，请选择更早的位置。';return}
+ const target=d.first??num;scanDialog.close();if(id===b&&target!==n)go(id,target);toast(range?`已排队 ${d.changed} 幅，跳过已识别 ${d.skipped} 幅`:`已接续 ${d.changed} 幅`);await refresh();
+ }catch(err){$('scanError').textContent=err.message}finally{button.disabled=false}
+};
 $('stopOCR').onclick=async()=>{
- const button=$('stopOCR'),id=b,resume=!!book().paused&&!book().redoing;button.disabled=true;
- try{const d=await api(`/recognition/${id}/${resume?'resume':'stop'}`,{});toast(!d.changed?'任务状态已更新':resume?'已继续识别':'本册已停止，识别结果和校订记录已保留');await refresh()}finally{button.disabled=false}
+ if(!activeOCR(book()))return chooseScan(false);
+ const button=$('stopOCR'),id=b;button.disabled=true;
+ try{const d=await api(`/recognition/${id}/stop`,{});toast(!d.changed?'任务状态已更新':'本册已停止，识别结果和校订记录已保留');await refresh()}finally{button.disabled=false}
 };
 $('prev').onclick=()=>go(b,n-1);$('next').onclick=()=>go(b,n+1);$('page').onchange=e=>go(b,parseInt(e.target.value));
 $('nextPriority').onclick=async()=>{
@@ -601,7 +664,7 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
   for(const r of records){const line=document.createElement('div'),info=document.createElement('div'),btn=document.createElement('button');line.className='readingRow';picture(r,line);
    info.textContent=`${r.raw} ${r.reading?'→ '+r.reading:''} · ${r.kind}${r.inline?' · 字图导出':''} · 第 ${r.line} 行${r.stale?' · 旧稿记录':''}\n${r.note}`;
    if(archive){btn.textContent=r.source+' · 书影 '+r.n;btn.onclick=()=>{panel.close();go(r.book,r.n)}}
-   else{btn.textContent='移除';btn.onclick=run(async()=>{if(confirm('移除本地记录及字图？不会撤回已经公开的内容。'))show(await post('remove',{id:r.id}))})}
+   else{btn.textContent='移除';btn.onclick=run(async()=>{if(confirm('移除本地记录及字图？不会撤回已经提交的内容。'))show(await post('remove',{id:r.id}))})}
    line.append(info,btn);target.append(line)
   }
  }
@@ -611,10 +674,9 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
    row.private_glyphs=[...(row.private_glyphs||[]).filter(g=>!g.saved&&!live.some(r=>r.start===g.start)),...live.map(r=>({...r,saved:true}))];
    showRare();
   }
-  list($('schList'),items);const scope=$('schScope');scope.replaceChildren(new Option('请选择提交范围',''));
+  list($('schList'),items);const scope=$('schScope');scope.replaceChildren(new Option('请选择考释记录',''));
   for(const r of items.filter(x=>!x.stale))scope.add(new Option(`单条 · 第 ${r.line} 行 · ${r.raw} · ${r.kind}`,r.id));
-  scope.add(new Option('本幅全文 · 校订原文、检索文本及有效考释','page'));
-  $('schPreview').disabled=!d.checked;$('schGate').textContent=d.checked?'本幅已核定。单条不含全文；整幅会公开全部校订文字。':'请先核定本幅再提交。';
+  $('shareForm').hidden=true;$('accessStatus').textContent='';$('shareType').value='readings';
  }
  function draw(){if(!image?.naturalWidth)return;pen.drawImage(image,0,0);if(box){let [x,y,u,v]=box;pen.strokeStyle='#c63529';pen.lineWidth=cv.width/170;pen.strokeRect(x*cv.width,y*cv.height,(u-x)*cv.width,(v-y)*cv.height)}}
  function xy(e){let r=cv.getBoundingClientRect(),clamp=x=>Math.min(1,Math.max(0,x));return [clamp((e.clientX-r.left)/r.width),clamp((e.clientY-r.top)/r.height)]}
@@ -628,7 +690,7 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
   endpoint=`/readings/${b}/${n}`;revision=row.rev;box=origin=null;reset();
   $('schPage').textContent=$('pos').textContent+' · 书影 '+n;
   $('schSelection').textContent=selection.raw?'选文：'+selection.raw:'收录前，请先在校订文本中选中原字或短语。';$('schAdd').disabled=!selection.raw;
-  for(const id of ['schTitleInput','schReading','schNote','schQuery'])$(id).value='';$('schImages').checked=false;$('schKind').selectedIndex=0;$('schKind').onchange();
+  for(const id of ['schTitleInput','bookAuthor','bookPress','bookYear','schReading','schNote','schQuery'])$(id).value='';$('schImages').checked=false;$('schKind').selectedIndex=0;$('schKind').onchange();
   if(singleGlyph.test(selection.raw)){
    let g=row.private_glyphs?.find(g=>g.start===selection.start);
    if(!g){
@@ -647,10 +709,31 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
  });
  $('schClose').onclick=()=>panel.close();$('schFind').onclick=run(async()=>list($('schResults'),(await api('/reading-search?q='+encodeURIComponent($('schQuery').value))).items,true));
  $('schAdd').onclick=run(async()=>{show(await post('add',{...selection,kind:$('schKind').value,reading:$('schReading').value,note:$('schNote').value,box,inline:$('schInline').checked}));msg.textContent='已保存到本地字形库，未上传。'});
- for(const id of ['schTitleInput','schScope','schImages'])$(id).oninput=reset;
- $('schPreview').onclick=run(async()=>{reset();const fields={title:$('schTitleInput').value,scope:$('schScope').value,images:$('schImages').checked};if(!fields.scope)throw Error('请先选择提交范围');
-  const d=await post('preview',fields),view=JSON.parse(d.payload);if(fields.title!==$('schTitleInput').value||fields.scope!==$('schScope').value||fields.images!==$('schImages').checked)return reset();$('schPictures').replaceChildren();for(const r of view.readings)if(r.png){picture(r,$('schPictures'));r.png='见下方字图（PNG）'}
-  packet={...fields,token:d.token};$('schJSON').textContent=JSON.stringify(view,null,2);$('schConfirm').hidden=false;
+ function shareMode(){
+  reset();const mode=$('shareType').value,whole=mode==='book',v=book();
+  $('readingChoice').hidden=mode!=='readings';$('bibliography').hidden=!whole;$('imageOption').hidden=whole;
+  $('titleLabel').textContent=whole?'书名 *':'文献题名与版本 *';
+  $('schGate').textContent=whole?`本册已识别 ${v.done}/${v.total} 幅，已核定 ${v.checked} 幅。`+(v.done===v.total?'未核定的文字也会随包共享。':'请先完成全册识别，再重新打开。'):!row.checked?'请先核定本幅，再返回该幅。':mode==='page'?'提交本幅校订原文、检索文本和全部有效考释。':items.some(r=>!r.stale)?'只提交选中的一条，不含本幅全文。':'本幅没有有效考释，请先在「本幅考释」收录。';
+  $('schPreview').disabled=whole?v.done!==v.total:!row.checked;
+ }
+ function fields(){const mode=$('shareType').value;return {title:$('schTitleInput').value,scope:mode==='readings'?$('schScope').value:mode,images:mode!=='book'&&$('schImages').checked,...(mode==='book'?{author:$('bookAuthor').value,publisher:$('bookPress').value,year:$('bookYear').value}:{})}}
+ $('verifyAccess').onclick=run(async()=>{
+  $('shareForm').hidden=true;$('accessStatus').textContent='验证中…';
+  try{const d=await api('/library-access',{});$('accessStatus').textContent='协作者 · '+d.account;$('shareForm').hidden=false;shareMode()}
+  catch(e){$('accessStatus').textContent=e.message}
+ });
+ $('shareType').onchange=shareMode;
+ for(const id of ['schTitleInput','schScope','schImages','bookAuthor','bookPress','bookYear'])$(id).oninput=reset;
+ $('schPreview').onclick=run(async()=>{reset();const f=fields();if(!f.scope)throw Error('请选择考释记录');
+  if(f.scope==='book'&&[f.title,f.author,f.publisher,f.year].some(v=>!v.trim()))throw Error('书名、作者、出版社、出版年代均必填，不详请填「未知」。');
+  msg.textContent=f.scope==='book'?'正在本地生成整书 ZIP，请稍候…':'正在核验权限…';
+  const d=await post('preview',f),view=JSON.parse(d.payload);msg.textContent='';if(JSON.stringify(f)!==JSON.stringify(fields()))return reset();$('schPictures').replaceChildren();for(const r of view.readings||[])if(r.png){picture(r,$('schPictures'));r.png='见下方字图（PNG）'}
+  packet={...f,token:d.token};$('inspectBook').hidden=f.scope!=='book';$('schJSON').textContent=`提交账号：${d.account} · 私有库 ${view.category}\n`+(f.scope==='book'?`《${view.title}》 · ${view.author} · ${view.publisher} · ${view.year}\n共 ${view.total} 幅，已核定 ${view.checked} 幅，未核定 ${view.total-view.checked} 幅\n整书包 ${(view.bytes/1048576).toFixed(2)} MB\n${view.files.join('\n')}\nSHA-256：${view.sha256}`:JSON.stringify(view,null,2));$('schConfirm').hidden=false;
+ });
+ $('inspectBook').onclick=run(async()=>{
+  if(!packet)return;const r=await fetch(endpoint,{method:'POST',headers:{'X-Guji':'local','Content-Type':'application/json'},body:JSON.stringify({...packet,rev:revision,action:'inspect'})});
+  if(!r.ok||!r.headers.get('Content-Disposition'))throw Error((await r.json()).error||'预览失效');
+  const link=document.createElement('a');link.href=URL.createObjectURL(await r.blob());link.download='book.zip';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
  });
  $('schConsent').onchange=()=>{$('schSend').disabled=!$('schConsent').checked};
  $('schSend').onclick=run(async()=>{if(!packet||!$('schConsent').checked)return;const receipt=$('schReceipt');receipt.textContent='正在提交，请稍候…';$('schSend').disabled=true;

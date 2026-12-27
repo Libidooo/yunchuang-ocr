@@ -144,17 +144,22 @@ def word(pages, vertical):
     fmt.space_after = Pt(0)
     fmt.line_spacing = Pt(21)
     fmt.widow_control = False
-    footer = s.footer.paragraphs[0]
-    footer.alignment = 1
-    footer.add_run("— ")
-    footer._p.append(xml("fldSimple", instr="PAGE"))
-    footer.add_run(" —")
     bookmark = 0
     for i, row in enumerate(pages):
-        p = d.add_paragraph()
-        p.paragraph_format.page_break_before = bool(i)
-        p.paragraph_format.keep_with_next = True
-        r = p.add_run(label(row))
+        if i:
+            # Put the section break on the last paragraph, not an extra blank line.
+            s = d.add_section()
+            br = d._element.body[-2]
+            br.getprevious().get_or_add_pPr().append(br.pPr.sectPr)
+            d._element.body.remove(br)
+        s.footer.is_linked_to_previous = False
+        footer = s.footer.paragraphs[0]
+        footer.style = style
+        footer.alignment = 1
+        footer.paragraph_format.line_spacing = Pt(15)
+        pos = position(row["position"])
+        source = f"原书第 {row['source_page']} 页"
+        r = footer.add_run(source if pos == "整页" else f"{source} · {pos}")
         r.font.size = Pt(10)
         r.font.color.rgb = RGBColor.from_string("785438")
         issues = row["issues"] if not row["checked"] else []
