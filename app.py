@@ -347,14 +347,16 @@ def page(b, n):
         ).fetchone()[0]
         data = prepared(row)
         previews = []
-        if row["state"] == "done" and scholar.PRIVATE.search(data["text"]):
+        if row["state"] == "done":
 
             def render_leaf():
                 image = engine.render(path(b), source)
                 return image.crop(meta["box"]) if meta.get("box") else image
 
             try:
-                previews = scholar.private_previews(c, data, meta, render_leaf)
+                previews = scholar.private_previews(
+                    c, data, meta, render_leaf, request.args.get("glyph", type=int)
+                )
             except Exception:
                 app.logger.exception("字图预览失败，保留原码")
         return data | {
@@ -617,6 +619,7 @@ def output(b, kind):
             if not initial and kind not in ("glyphs", "review"):
                 for row in rows:
                     row["readings"] = scholar.entries(c, row)
+                scholar.annotate_images(rows)
             count += 1
             stem = Path(book["name"]).stem[:65] + "-" + book["id"][:6] + suffix
             if initial:

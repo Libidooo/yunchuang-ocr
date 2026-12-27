@@ -82,9 +82,9 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <div id="collect">
 <div id="schGrid"><div><nav>框取字形（可选）<button class="push" id="clearClip">清除框选</button></nav><canvas id="clipCanvas"></canvas></div>
 <div><p id="schSelection"></p><label>类别<select id="schKind"><option>异体字</option><option>俗字</option><option>避讳字</option><option>造字</option><option>合文</option><option>未编码字</option><option>校勘记</option></select></label>
-<label>规范检索字<input id="schReading" maxlength="64" placeholder="只用于检索，存疑请留空"></label>
+<label>释字 / 规范检索字<input id="schReading" maxlength="64" placeholder="确认后填写，存疑留空"></label>
 <label>考释与依据<textarea id="schNote" rows="3" maxlength="1500" placeholder="可记录出处、异说及存疑之处"></textarea></label>
-<label id="inlineLabel" hidden><input id="schInline" type="checkbox"> 导出 Word / Markdown 时在此处使用字图（不改原码）</label>
+<label id="inlineLabel" hidden><input id="schInline" type="checkbox"> 导出 Word / Markdown 时在此处使用字图和释字</label>
 <button id="schAdd" class="primary">保存到本地</button><p class="muted">不改校订原文。正文变动后，旧记录保留备查，重新收录前不参与导出。</p></div></div>
 <h3>本幅记录</h3><div id="schList"></div></div>
 <div id="archive" hidden><nav><input id="schQuery" placeholder="按原字、检索字或考释查找"><button id="schFind">查找</button></nav><p class="muted">跨书目显示最近 40 条，含历史记录。点出处回到书影核实。</p><div id="schResults"></div></div>
@@ -130,7 +130,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <article id="g1" hidden><h3>从一本 PDF 开始</h3><p><b>删除书目：</b>向左拖动书名，露出红色「删除」，点击后再次确认。右滑收起，也可用键盘 ← 展开、Esc 收起。正在识别的书先停止。删除会清除书库副本、整册校对记录及本地考释和字图，无法撤销，不影响原始文件。</p><p><b>更新工作台：</b>打开网页时自动检查 GitHub main。出现「有可用更新」时，先保存所有页面，停止识别，点击并确认，重启后继续校对。更新不替换书库和权重。离线可照常使用。</p><p>先在「导入书影」里选择版式，再点「批量导入 PDF」选择一册或多册，也可以把文件拖到工作台。</p><p><b>同一本书有不同版式？</b>保留「自动」，程序会逐页判断单幅、对开或四幅。若整本都是对开，可按原书的阅读顺序选择先右后左或先左后右。</p><figure>书目进度按切分后的书影计算。例如，一页 PDF 切成四幅，就有四幅需要校对。点书名即可进入。</figure><p><b>书目：</b>点标题可收起或展开。书多时，在列表内滚动选择，不会挤走「本页核对」。</p><p><b style="color:#22664f">绿色＝成功</b>，<b style="color:#a32528">红色＝失败</b>，灰色＝排队或识别中。比例按书影幅数计算，不是文字准确率。</p><p class="caution"><b>重点未核对</b>按书影幅数统计。初次识别有夹注或印章、「重点」达到 10 处、「留意」达到 20 处，满足任一条件就列入重点核对。两类数量不相加，「轻微」不计入。多项同时命中也只算一幅。</p><p>点书名下的「重点未核对 ↗」，直接打开书影并选中重点文字。再次点击跳到下一幅重点书影，末幅后回到首幅。只有一幅时，重复点击会逐处定位。想检查本幅，点左侧「本页核对」中的疑字、夹注或印章。「保存待校」保留提醒，「核定并下一页」才扣除。数量为零不代表全书都已核定。</p><p>点书名旁的「停止识别」可停止该册，已完成书影与校订记录保留，其他书目继续。重启后仍保持停止。点「继续识别」从未完成的书影接续。</p><p>出现红色时，选中该书，在书名旁点「重试失败页」。只会重新排队失败的书影。若重复失败，请记录文件名、原页和错误提示。</p></article>
 <article id="g2" hidden><h3>先看版心，再看四边</h3><p>「原始书影」显示当前幅的扫描图，标题标明原 PDF 页和分幅位置。展开「检查切分」，在完整原页上看切线是否压住版心、夹注或边栏文字。用「＋」放大、「−」缩小，「适宽」恢复到窗口宽度。</p><figure><div class="sample"><b>2</b><b>1</b><b>4</b><b>3</b></div><span>四幅示例：右上 → 左上 → 右下 → 左下。红框是当前书影，点击其他编号切换。</span></figure><p>收起后继续单幅校对。切分框仅供查看，不能拖动。若整册版式判断有误，可指定正确版式重新导入；原有校订不会自动转移。</p><p>「上一页」「下一页」按书影顺序移动。在中间输入序号跳到指定幅，不是跳到 PDF 页。「下一重点核对页」只跳到本册中已识别、未核定的重点书影，并选中重点文字。到末尾后从头查找。</p></article>
 <article id="g3" hidden><h3>左侧看书影，右侧改文字</h3><p>「校订文本」标题旁显示当前书影的状态：棕黄「待核对」、红色「重点未核对」、绿色「已核定」。点「下一重点核对页」跳到下一幅，点左侧「本页核对」中的条目定位本幅文字。</p><p>点击「本页核对」里的疑字定位原文。「夹注 · 数量」「印章 · 数量」分别统计本幅标记。重复点击可依次选中同类标记。颜色从 <em class="tone0">重点</em>、<em class="tone1">留意</em> 到 <em class="tone2">轻微</em> 逐级变浅。「隐藏疑字」关闭色标，「显示疑字」重新打开。</p><p>横排与竖排只改变阅读方向。「恢复原文」会覆盖编辑框，保存后才写入。</p>
-<h4>字形与考释</h4><p>先保存，再选中原字，点击「字形与考释」。可框取书影里的字形，填写检索字和依据。原文不变，JSONL 同时保留校订原文和检索文本。未编码字可选中单个 〓 并框图，勾选用字图导出。切勿将仅仅显示不出的字改成 〓。改动正文后，旧记录留在本地备查，需要重新收录。删除书目将同时删除相关字图与考释。</p><p>想分享考释或参与审阅？请看「07 协作者共建库」。</p><h4>私用码｜原书有字，屏幕却是叉框</h4><p>先看左侧「本页核对」。若标为「私用字」或「候选字图」，点它定位，再点「字形与考释」。私用码没有统一字形，不能直接当作缺字。符合条件的竖排页会尝试显示原书字图，红色下划线表示尚未确认，不会自动写入校本。</p><p>检查红框是否只圈住目标字，不准就重新拖框。保留「未编码字」，需要在 Word 和 Markdown 显示原字图时勾选用字图导出，点「保存到本地」。检索字存疑可留空，原码仍会保留在 JSONL 中。</p><h4>缺字与字体</h4>
+<h4>字形与考释</h4><p>先保存，再选中原字，点击「字形与考释」。可框取书影里的字形，填写检索字和依据。原文不变，JSONL 同时保留校订原文和检索文本。未编码字可选中单个 〓 并框图，勾选用字图导出。切勿将仅仅显示不出的字改成 〓。改动正文后，旧记录留在本地备查，需要重新收录。删除书目将同时删除相关字图与考释。</p><p>想分享考释或参与审阅？请看「07 协作者共建库」。</p><h4>原书异写，模型却给了常用字</h4><p>此类误读不能靠编码自动判断。选中单字（含 〓），点「字形与考释」。如有预选框，请对照原书；无框或框不准时手动画框。选择异体字、俗字等类别，勾选「导出 Word / Markdown 时在此处使用字图和释字」并保存到本地。原码和检索字分开保存。未确认的候选图不会进入导出稿。改动正文后需重新核对字图。</p><h4>字图与释字</h4><p>横排、竖排 Word 和 Markdown 都会在图旁显示可复制的文字。填写「释字 / 规范检索字」后，导出为〔释字：在〕。留空则参考同书已有的相同字图、当前校订字或同书平行文，标作〔拟释：在〕；证据不足时写〔拟释：未详〕。拟释不会改写校订原文。AI 接口的 vector_text 单列含拟释的纯文本，严格检索仍用 search_text。</p><h4>私用码｜原书有字，屏幕却是叉框</h4><p>先看左侧「本页核对」。若标为「私用字」或「候选字图」，点它定位，再点「字形与考释」。私用码没有统一字形，不能直接当作缺字。符合条件的竖排页会尝试显示原书字图，红色下划线表示尚未确认，不会自动写入校本。</p><p>检查红框是否只圈住目标字，不准就重新拖框。保留「未编码字」，需要在 Word 和 Markdown 显示原字图时勾选用字图导出，点「保存到本地」。检索字存疑可留空，原码仍会保留在 JSONL 中。</p><h4>缺字与字体</h4>
 <p class="samples"><span><b>〓</b><br>原书缺字</span><span><b>口</b><br>正常汉字</span><span><b>□</b><br>对照书影</span></p>
 <p>为避免方框与汉字「口」混淆，确认原书缺字后，<b>一字用一个 〓</b>。选中文字点「〓 缺字」会把整段换成一个符号；没有选区时在光标处插入。遇到连续缺字，请逐个核对数量。</p>
 <p>工作台自带文津宋体和花园明朝字库，像 <span class="example" style="padding:0 4px;border:0">𠛬、𣱵</span> 这样的字可直接校对。启动时会为当前用户安装文津宋体三个分区和 HanaMinA、HanaMinB。Word 还会嵌入用到的生僻字。首次安装后请完全退出并重开 Word 或 WPS。</p><p>Markdown 保留原字、夹注和印章标记，不嵌入字体。若有空框，请在阅读器的备用字体中加入 WenJin Mincho Plane 0、2、3 及 HanaMinA、HanaMinB。</p>
@@ -186,7 +186,11 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <b>macOS / Linux · 终端</b><pre>.venv/bin/python pipeline.py pack --all -o evidence.zip</pre>
 <p>完成后在安装目录找 <code>evidence.zip</code>。同名文件会被替换，保留旧批次请换文件名。还没有核定书影？在命令末尾加 <code>--include-drafts</code> 可打包已识别草稿，不会自动核定。</p>
 <h4>二、选择交给 AI 的材料</h4>
-<p><b>实体抽取与向量化：</b>读 segments.jsonl，正文、夹注、印章分开。检索用 search_text，引用用 original_text，不能把检索字当作原书写法。</p>
+<h4>实体抽取与向量化：选哪份文字？</h4>
+<p>打开证据包中的 segments.jsonl，按 type 分开处理正文、夹注和印章。每段有三份文字，按用途选一份，不要把整行 JSON 送给模型。</p>
+<p><b>做向量检索：</b>用 vector_text。行内字图优先采用人工释字，其次用自动拟释，未详用 〓。查看 glyph_readings 可以追溯拟释来源。</p>
+<p><b>只接受人工改字：</b>用 search_text。它只应用人工填写的检索字，不采纳自动拟释。</p>
+<p><b>引用原文：</b>用 original_text，按 source_page 回查原 PDF 页。不要把拟释当作原书写法。</p>
 <p><b>复核出处：</b>用 page_id 在 pages.jsonl 找到对应书影、PDF 页码、考释和已收录字图。需要整幅图像时在命令末尾加 <code>--scans</code>。候选字图未经保存不入包。</p>
 <p><b>检查收录范围：</b>看 manifest.json 中各册的 included（收入幅数）与 total（总幅数）。含草稿的包应按 checked 区分是否核定。</p>
 <h4>三、让其他工具连续执行</h4>
@@ -486,6 +490,7 @@ function locatePriority(){
  const i=priorityIndex++%priorityTargets.length,[pos,length,kind]=priorityTargets[i];
  selectMark(pos,length);toast(`第 ${n} 幅 · ${kind} ${i+1}/${priorityTargets.length}`);
 }
+const singleGlyph=/^[^\s【】][\ufe00-\ufe0f\u{e0100}-\u{e01ef}]?$/u;
 const privateChar=/^[\ue000-\uf8ff\u{f0000}-\u{ffffd}\u{100000}-\u{10fffd}]$/u;
 function showRare(){
  const value=text.value, marks=new Map(),issues=row?.meta.issues||[],other=new Set(),plain=[],offsets=[];
@@ -508,7 +513,7 @@ function showRare(){
  }
  for(const m of value.matchAll(/[\u4e00-\u9fff][\ufe00-\ufe0f\u{e0100}-\u{e01ef}]|[□�〓?？口○\u3400-\u4dbf\uf900-\ufaff\u{20000}-\u{33479}\ue000-\uf8ff\u{f0000}-\u{10fffd}\u9feb-\u9fff]/gu))add(m.index,/[□�〓]/.test(m[0])?0:/[口○]/.test(m[0])?2:1);
  const previews=new Map();
- if(row?.text===value)for(const g of row.private_glyphs||[])previews.set([...value].slice(0,g.start).join('').length,g);
+ if(row?.text===value)for(const g of row.private_glyphs||[]){const pos=[...value].slice(0,g.start).join('').length;previews.set(pos,g);add(pos,1)}
  mirror.replaceChildren();const groups=[[],[],[]];let start=0;
  for(const [pos,t] of [...marks].sort((a,b)=>a[0]-b[0])){
  if(pos<start)continue;const ch=value.slice(pos).match(/^.[\ufe00-\ufe0f\u{e0100}-\u{e01ef}]?/us)[0];let el=document.createElement('span');el.className='tone'+t;el.textContent=ch;
@@ -535,10 +540,10 @@ function showRare(){
  if(structure.childElementCount)$('list').append(structure);
  for(let t=0;t<3;t++){
  const group=groups[t];if(!group.length)continue;const div=document.createElement('div');div.className='cluster';let title=document.createElement('small');title.textContent=tiers[t]+' · '+group.length;div.append(title);
- for(const [pos,ch] of group){let el=document.createElement('button');el.className='tone'+t;el.textContent=ch;el.title='U+'+ch.codePointAt(0).toString(16).toUpperCase()+' · '+value.slice(Math.max(0,pos-5),pos+ch.length+5);if(privateChar.test(ch)){
+ for(const [pos,ch] of group){let el=document.createElement('button');el.className='tone'+t;el.textContent=ch;el.title='U+'+ch.codePointAt(0).toString(16).toUpperCase()+' · '+value.slice(Math.max(0,pos-5),pos+ch.length+5);if(privateChar.test(ch)||previews.has(pos)){
  const glyph=previews.get(pos),code='U+'+ch.codePointAt(0).toString(16).toUpperCase();
  el.textContent=(glyph?.saved?'已存字图':glyph?'候选字图':'私用字')+' · '+code;
- el.title='点击定位，再点「字形与考释」核查原图。私用码不能单凭字体确定字义。';
+ el.title='点击定位，再点「字形与考释」核查原图。'+(glyph?.saved?(glyph.inline?'已设置用字图导出':'未设置用字图导出'):'候选图尚未进入导出稿');
  }
  el.onclick=()=>selectMark(pos,ch.length);div.append(el)}$('list').append(div)}
  for(const s of other){const el=document.createElement('p');el.textContent=s;$('list').append(el)}fitEditor()
@@ -594,15 +599,15 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
  function list(target,records,archive=false){
   target.replaceChildren();if(!records.length)target.textContent='暂无记录';
   for(const r of records){const line=document.createElement('div'),info=document.createElement('div'),btn=document.createElement('button');line.className='readingRow';picture(r,line);
-   info.textContent=`${r.raw} ${r.reading?'→ '+r.reading:''} · ${r.kind} · 第 ${r.line} 行${r.stale?' · 旧稿记录':''}\n${r.note}`;
+   info.textContent=`${r.raw} ${r.reading?'→ '+r.reading:''} · ${r.kind}${r.inline?' · 字图导出':''} · 第 ${r.line} 行${r.stale?' · 旧稿记录':''}\n${r.note}`;
    if(archive){btn.textContent=r.source+' · 书影 '+r.n;btn.onclick=()=>{panel.close();go(r.book,r.n)}}
    else{btn.textContent='移除';btn.onclick=run(async()=>{if(confirm('移除本地记录及字图？不会撤回已经公开的内容。'))show(await post('remove',{id:r.id}))})}
    line.append(info,btn);target.append(line)
   }
  }
  function show(d){reset();items=d.items;
-  if(endpoint===`/readings/${b}/${n}`&&row&&row.rev===revision&&(row.private_glyphs?.length||privateChar.test(selection.raw))){
-   const live=items.filter(r=>!r.stale&&r.png&&privateChar.test(r.raw));
+  if(endpoint===`/readings/${b}/${n}`&&row&&row.rev===revision&&(row.private_glyphs?.length||singleGlyph.test(selection.raw))){
+   const live=items.filter(r=>!r.stale&&r.png&&(r.inline||privateChar.test(r.raw)));
    row.private_glyphs=[...(row.private_glyphs||[]).filter(g=>!g.saved&&!live.some(r=>r.start===g.start)),...live.map(r=>({...r,saved:true}))];
    showRare();
   }
@@ -616,7 +621,7 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
  cv.onpointerdown=e=>{origin=xy(e);cv.setPointerCapture(e.pointerId)};
  cv.onpointermove=e=>{if(!origin)return;const [x,y]=origin,[u,v]=xy(e);box=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)];draw()};
  cv.onlostpointercapture=()=>origin=null;$('clearClip').onclick=()=>{box=null;draw()};
- $('schKind').onchange=()=>{$('inlineLabel').hidden=(selection.raw!=='〓'&&!privateChar.test(selection.raw))||$('schKind').value!=='未编码字';$('schInline').checked=false};
+ $('schKind').onchange=()=>{$('inlineLabel').hidden=!singleGlyph.test(selection.raw);$('schInline').checked=false};
  $('schOpen').onclick=run(async()=>{
   if(!row||row.state!=='done'||dirty)return toast('请先保存当前校订，再选中文字');
   selection={start:[...text.value.slice(0,text.selectionStart)].length,raw:text.value.slice(text.selectionStart,text.selectionEnd)};
@@ -624,10 +629,18 @@ $('save').onclick=()=>save(false);$('check').onclick=()=>save(true);function sca
   $('schPage').textContent=$('pos').textContent+' · 书影 '+n;
   $('schSelection').textContent=selection.raw?'选文：'+selection.raw:'收录前，请先在校订文本中选中原字或短语。';$('schAdd').disabled=!selection.raw;
   for(const id of ['schTitleInput','schReading','schNote','schQuery'])$(id).value='';$('schImages').checked=false;$('schKind').selectedIndex=0;$('schKind').onchange();
-  if(privateChar.test(selection.raw)){
-   const g=row.private_glyphs?.find(g=>g.start===selection.start);
-   box=g?.box||null;$('schKind').value='未编码字';$('schKind').onchange();
-   $('schSelection').textContent='私用码 U+'+selection.raw.codePointAt(0).toString(16).toUpperCase()+' · '+(g?.saved?'已存字图，见下方记录。':box?'请核对候选框，位置不准可重画。':'请在原图上框取这个字。')+' 存疑时留空检索字。';
+  if(singleGlyph.test(selection.raw)){
+   let g=row.private_glyphs?.find(g=>g.start===selection.start);
+   if(!g){
+    const d=await api(`/page/${b}/${n}?glyph=${selection.start}`);
+    if(endpoint!==`/readings/${b}/${n}`||dirty||d.rev!==revision||row.rev!==revision)return toast('页面已变化，请重新选字');
+    g=d.private_glyphs.find(x=>x.start===selection.start);
+   }
+   box=g?.box||null;
+   const pua=privateChar.test(selection.raw);
+   if(pua||selection.raw==='〓')$('schKind').value='未编码字';
+   $('schKind').onchange();
+   $('schSelection').textContent=(pua?'私用码':'选字 '+selection.raw)+' U+'+selection.raw.codePointAt(0).toString(16).toUpperCase()+' · '+(g?.saved?'已存字图，见下方记录。':box?'请核对候选框，位置不准可重画。':'请在原图上框取这个字。')+' 勾选后，导出稿在图旁标注释字。留空时自动拟释，无可靠线索则标「未详」。';
   }
   show(await api(endpoint));pane('collect');panel.showModal();cv.width=1;cv.height=1;
   const img=image=new Image();img.onload=()=>{if(img!==image)return;cv.width=img.naturalWidth;cv.height=img.naturalHeight;draw()};img.src=`/scan/${b}/${n}`;

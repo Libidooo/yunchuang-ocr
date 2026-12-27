@@ -145,6 +145,57 @@ def framed_gaps(im, text):
     return "\n".join(lines)
 
 
+def _column_cells(profile, count, width):
+    # A single character can be several islands of ink (一、二、三), or touch
+    # the next. Fit a repeated pitch to the whitespace, not to stroke count.
+    ink = np.flatnonzero(profile > 1)
+    if not ink.size or count < 3:
+        return {}
+    lo, hi = int(ink[0]), int(ink[-1]) + 1
+    pitch = (hi - lo) / count
+    if count >= 10 and 0.72 * width <= pitch <= 1.45 * width:
+        # Search for an inset at each end; short first/last glyphs may be centered.
+        pad = round(pitch * 0.44)
+        ends = np.linspace(0, pad, 12)
+        a, b = np.meshgrid(ends, ends)
+        cuts = (
+            np.linspace(lo - a.ravel(), hi + b.ravel(), count + 1, axis=1)
+            .round()
+            .astype(int)
+        )
+        cuts = cuts[(cuts[:, 0] >= 0) & (cuts[:, -1] <= len(profile))]
+        if len(cuts):
+            cost = profile[cuts[:, 1:-1]]
+            score = np.minimum(cost, 6).sum(1)
+            best = cuts[score.argmin()]
+            radius = max(2, round(pitch * 0.10))
+            edges = [lo]
+            for y in best[1:-1]:
+                j = np.arange(y - radius, y + radius + 1)
+                k = j[np.argmin(profile[j] * pitch + abs(j - y))]
+                edges.append(int(k) if profile[k] <= 1 else None)
+            edges.append(hi)
+            if edges.count(None) > count * 0.15:
+                return {}
+            cells = {}
+            for i, (a, b) in enumerate(zip(edges, edges[1:])):
+                if a is None or b is None:
+                    continue
+                pixels = ink[(ink >= a) & (ink < b)]
+                if not pixels.size:
+                    return {}
+                cells[i] = (int(pixels[0]), int(pixels[-1]) + 1)
+            return cells
+    cells = runs(profile > 1)
+    if len(cells) != count:
+        return {}
+    centers = np.array([a + b for a, b in cells]) / 2
+    gaps = np.diff(centers)
+    if gaps.min() < 0.55 * np.median(gaps) or gaps.max() > 1.5 * np.median(gaps):
+        return {}
+    return dict(enumerate(cells))
+
+
 def vertical_glyph_boxes(im, lines, targets):
     """Suggest crops only on ruled, right-to-left leaves with matching projections."""
     ink = np.asarray(im.convert("L")) < 150
@@ -166,22 +217,33 @@ def vertical_glyph_boxes(im, lines, targets):
         if area[:, x:y].mean(0).max() < 0.5:
             return {}
     boxes = {}
+    cache = {}
     for offset, col, index in targets:
         left, right = columns[-2 - col]
         width = right - left
         if width < 10:
             continue
-        cells = runs(area[:, left:right].sum(1) > 1)
-        if len(cells) != len(lines[col]) or len(cells) < 3:
+        if col not in cache:
+            cache[col] = _column_cells(
+                area[:, left:right].sum(1), len(lines[col]), width
+            )
+        cells = cache[col]
+        if index not in cells:
             continue
         a, b = cells[index]
-        if not 0.25 * width <= b - a <= 1.6 * width:
+        if not 0.08 * width <= b - a <= 1.5 * width:
             continue
         margin = max(1, width // 16)
+        # Never borrow ink from a neighbouring character.
+        rows = area[:, left:right].sum(1)
+        while a > 0 and rows[a - 1] <= 1 and a > cells[index][0] - margin:
+            a -= 1
+        while b < len(rows) and rows[b] <= 1 and b < cells[index][1] + margin:
+            b += 1
         boxes[offset] = [
             max(0, left - margin) / w,
-            max(0, top + a - margin) / h,
+            (top + a) / h,
             min(w, right + margin) / w,
-            min(h, top + b + margin) / h,
+            (top + b) / h,
         ]
     return boxes

@@ -95,18 +95,28 @@ def clean(s):
 def word(pages, vertical):
     used = {}
 
-    def runs(paragraph, text):
+    def runs(paragraph, text, allow_images=True):
         for item in re.split("(" + rare.pattern + r"|<<YC-[a-f0-9]{32}>>)", text):
             if not item:
                 continue
-            if item.startswith("<<YC-") and item[2:-2] in row.get("inline_images", {}):
+            if (
+                allow_images
+                and item.startswith("<<YC-")
+                and item[2:-2] in row.get("inline_images", {})
+            ):
                 run = paragraph.add_run()
                 pic = run.add_picture(
                     io.BytesIO(base64.b64decode(row["inline_images"][item[2:-2]])),
                     width=Pt(12),
                     height=Pt(12),
                 )
-                pic._inline.docPr.set("descr", item[2:-2])
+                key = item[2:-2]
+                label_text = row["inline_labels"][key]
+                pic._inline.docPr.set("descr", key + " " + clean(label_text))
+                # Visible Word text, not just alt text. Reuse the rare-font path.
+                for gloss_run in runs(paragraph, clean(label_text), False):
+                    gloss_run.font.size = Pt(10)
+                    gloss_run.font.color.rgb = RGBColor.from_string("795336")
                 continue
             run = paragraph.add_run(item)
             if rare.fullmatch(item) and (name := bookfonts.family(item)):
@@ -296,6 +306,7 @@ def export(book, rows, kind, lines="keep", linked=False):
             meta["original_text"] = text
             meta["search_text"] = scholar.search_text(text, records)
             meta["readings"] = records
+            meta["vector_text"] = scholar.replace(text, records, scholar.vector_value)
         if kind in ("vertical", "horizontal", "md"):
             images = {
                 r["id"]: r["png"] for r in records if r.get("inline") and r.get("png")
@@ -311,12 +322,17 @@ def export(book, rows, kind, lines="keep", linked=False):
                         if linked
                         else "data:image/png;base64," + images[key]
                     )
-                    return f"![{key}]({src})"
+                    return f"![{key}]({src})" + scholar.gloss_label(r)
                 return f"<<{key}>>"
 
             text = scholar.replace(text, records, visual)
             if kind != "md":
                 meta["inline_images"] = images
+                meta["inline_labels"] = {
+                    r["id"]: scholar.gloss_label(r)
+                    for r in records
+                    if r["id"] in images
+                }
         meta.setdefault("source_page", row["n"])
         meta.setdefault("position", "整页")
         ref = dict(

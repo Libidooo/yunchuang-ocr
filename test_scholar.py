@@ -113,6 +113,181 @@ class Readings(unittest.TestCase):
         lines[1] = "甲乙"
         self.assertFalse(layout.vertical_glyph_boxes(image, lines, [(4, 1, 1)]))
 
+    def test_multiple_glyphs_round_trip(self):
+        # Different shapes at known locations, repeated PUA, both supplementary
+        # planes, and an ordinary character explicitly selected by the editor.
+        from PIL import ImageDraw
+        import re
+        from docx import Document
+
+        text = "甲\ue011丙\n\U000f0022乙丙\n甲乙\U00100033\n甲\ue011丙"
+        image = Image.new("RGB", (200, 300), "white")
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((5, 10, 195, 285), outline="black", width=3)
+        for i, x in enumerate((145, 105, 65, 25)):
+            for j, y in enumerate((30, 70, 110)):
+                pen.rectangle((x, y, x + 19, y + 19), fill=(i * 30, j * 35, 0))
+        with app.db() as c:
+            c.execute(
+                "update pages set text=?,original=?,meta=?",
+                (
+                    text,
+                    text,
+                    json.dumps(dict(gap_version=1, blocks=[dict(raw="<left|far_up>")])),
+                ),
+            )
+        path = f"/page/{self.b}/1"
+        with patch.object(app.engine, "render", return_value=image):
+            auto = self.client.get(path).json["private_glyphs"]
+            self.assertEqual([g["start"] for g in auto], [1, 4, 10, 13])
+            gs = self.client.get(path + "?glyph=5").json["private_glyphs"]
+            self.assertEqual([g["start"] for g in gs], [1, 4, 5, 10, 13])
+            expected = []
+            for g in gs:
+                pos = g["start"]
+                col, row = divmod(pos, 4)
+                png = base64.b64decode(g["png"])
+                expected.append(png)
+                with Image.open(BytesIO(png)) as im:
+                    self.assertEqual(
+                        im.getpixel((im.width // 2, im.height // 2)),
+                        (col * 30, row * 35, 0),
+                    )
+                response = self.post(
+                    "add",
+                    kind="俗字" if pos == 5 else "未编码字",
+                    start=pos,
+                    raw=text[pos],
+                    box=g["box"],
+                    inline=True,
+                )
+                self.assertEqual(response.status_code, 200)
+            saved = self.client.get(path).json["private_glyphs"]
+            self.assertEqual(len(saved), 5)
+            self.assertTrue(all(g["saved"] and g["inline"] for g in saved))
+        url = f"/export/{self.b}/"
+        for kind in ("vertical", "horizontal"):
+            doc = Document(BytesIO(self.client.get(url + kind).data))
+            blobs = [
+                doc.part.related_parts[
+                    shape._inline.graphic.graphicData.pic.blipFill.blip.embed
+                ].blob
+                for shape in doc.inline_shapes
+            ]
+            self.assertEqual(blobs, expected)
+        md = self.client.get(url + "md").data
+        self.assertEqual(
+            [
+                base64.b64decode(x)
+                for x in re.findall(rb"data:image/png;base64,([^)]*)", md)
+            ],
+            expected,
+        )
+        self.assertEqual(
+            json.loads(self.client.get(url + "jsonl").data)["original_text"], text
+        )
+
+    def test_uncovered_variant_and_manual_placeholder(self):
+        text = "甲\U00020000乙\n甲〓乙\n甲乙丙\n甲乙丙"
+        meta = dict(blocks=[dict(raw="<left|up>")])
+        page = dict(text=text, original=text, book=self.b, n=1)
+        with (
+            app.db() as c,
+            patch("bookfonts.family", return_value=None),
+            patch("layout.vertical_glyph_boxes", return_value={}) as locate,
+        ):
+            scholar.private_previews(c, page, meta, lambda: None)
+            self.assertEqual(locate.call_args.args[2], [(1, 0, 1)])
+            scholar.private_previews(c, page, meta, lambda: None, 5)
+            self.assertEqual(locate.call_args.args[2], [(1, 0, 1), (5, 1, 1)])
+
+    def test_grid_disconnected_strokes_and_unsafe_layout(self):
+        import layout
+        import numpy as np
+
+        profile = np.zeros(260, dtype=int)
+        for i in range(12):
+            y = 12 + i * 20
+            profile[y : y + 16] = 12
+            if i % 3 == 1:
+                profile[y + 4 : y + 12] = 0
+        cells = layout._column_cells(profile, 12, 20)
+        self.assertEqual(cells, {i: (12 + i * 20, 28 + i * 20) for i in range(12)})
+        self.assertFalse(layout._column_cells(profile, 11, 20))
+        with app.db() as c:
+            for text, original, blocks in [
+                ("甲\ue011", "甲乙", [{"raw": "<left|up>"}]),
+                ("甲\ue011", "甲\ue011", [{"raw": "<left|up>"}] * 2),
+                ("甲\ue011", "甲\ue011", [{"raw": "<right|down>"}]),
+            ]:
+                result = scholar.private_previews(
+                    c,
+                    dict(text=text, original=original, book=self.b, n=1),
+                    dict(blocks=blocks),
+                    lambda: self.fail("unsafe layout"),
+                )
+                self.assertEqual(result, [])
+
+    def test_gloss_in_export_and_vector_input(self):
+        import pipeline
+        from docx import Document
+
+        text = "缺\ue830聖漢有莒有荊君缺\n銘詞〓在聖漢有莒有荆"
+        with app.db() as c:
+            c.execute("update pages set text=?,original=?", (text, text))
+        with patch.object(
+            app.engine, "render", return_value=Image.new("RGB", (200, 200))
+        ):
+            res = self.post(
+                "add",
+                kind="未编码字",
+                start=1,
+                raw="\ue830",
+                box=[0.1, 0.1, 0.2, 0.2],
+                inline=True,
+            )
+            self.assertEqual(res.status_code, 200)
+        url = f"/export/{self.b}/"
+        for kind in ("vertical", "horizontal"):
+            doc = Document(BytesIO(self.client.get(url + kind).data))
+            self.assertEqual(len(doc.inline_shapes), 1)
+            p = doc.paragraphs[1]
+            self.assertEqual(p.text, "缺〔拟释：在〕聖漢有莒有荊君缺")
+            self.assertLess(
+                p._p.xml.index("<w:drawing>"), p._p.xml.index("〔拟释：在〕")
+            )
+        self.assertIn(")〔拟释：在〕聖漢", self.client.get(url + "md").data.decode())
+        page = json.loads(self.client.get(url + "jsonl").data)
+        self.assertEqual(page["search_text"], text)
+        self.assertEqual(page["original_text"], text)
+        self.assertEqual(page["vector_text"], text.replace("\ue830", "在"))
+        page.update(page_id="test", text_sha256=scholar.digest(text))
+        first = next(pipeline.segments(page))
+        self.assertEqual(first["vector_text"], "缺在聖漢有莒有荊君缺")
+        self.assertEqual(first["glyph_readings"][0]["source"], "parallel")
+        self.assertNotIn("png", json.dumps(first))
+
+    def test_gloss_precedence_and_ambiguity(self):
+        rows = [
+            dict(
+                n=1,
+                text="〓甲乙丙丁",
+                readings=[dict(raw="〓", start=0, reading="", inline=True, png="a")],
+            ),
+            dict(n=2, text="在甲乙丙丁\n有甲乙丙丁", readings=[]),
+        ]
+        item = rows[0]["readings"][0]
+        scholar.annotate_images(rows)
+        self.assertEqual(scholar.gloss_label(item), "〔拟释：未详〕")
+        self.assertEqual(scholar.vector_value(item), "〓")
+        rows[1]["readings"].append(dict(raw="在", reading="在", png="a"))
+        scholar.annotate_images(rows)
+        self.assertEqual(item["gloss"], dict(text="在", source="same_crop"))
+        item["reading"] = "有"
+        scholar.annotate_images(rows)
+        self.assertEqual(scholar.gloss_label(item), "〔释字：有〕")
+        self.assertEqual(scholar.vector_value(item), "有")
+
     def test_export_and_stale(self):
         key = self.add()
         self.assertEqual(
@@ -129,6 +304,7 @@ class Readings(unittest.TestCase):
         self.assertEqual(data["original_text"], self.text)
         self.assertEqual(data["search_text"], self.text.replace("〓", "世"))
         self.assertIn(b"data:image/png;base64,", get("md"))
+        self.assertIn("〔释字：世〕", get("md").decode())
         with zipfile.ZipFile(BytesIO(get("zip"))) as z:
             self.assertTrue(
                 any(n.endswith("/glyphs/" + key + ".png") for n in z.namelist())

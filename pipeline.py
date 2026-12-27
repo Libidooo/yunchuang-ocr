@@ -92,11 +92,21 @@ def segments(page):
             previous = match.end()
             left, right = start + match.start(), start + match.end()
             search, pos, refs = [], left, []
+            vector, glosses = [], []
             while item and item["start"] < right:
                 at, raw = item["start"], item["raw"]
                 if at < pos or at + len(raw) > right or not text.startswith(raw, at):
                     raise ValueError("考释定位不一致：" + page["page_id"])
                 search.extend([text[pos:at], item["reading"] or raw])
+                gloss = item.get("gloss")
+                vector.extend(
+                    [
+                        text[pos:at],
+                        (gloss["text"] or "〓") if gloss else (item["reading"] or raw),
+                    ]
+                )
+                if gloss:
+                    glosses.append(dict(**gloss, reading_id=item["id"], start=at))
                 refs.append(item["id"])
                 pos = at + len(raw)
                 item = next(readings, None)
@@ -124,6 +134,8 @@ def segments(page):
                     original_text=match[0],
                     search_text="".join(search),
                     reading_ids=refs,
+                    vector_text="".join(vector) + text[pos:right],
+                    glyph_readings=glosses,
                 )
         line_no += span["text"].count("\n", previous)
         cursor += len(token)

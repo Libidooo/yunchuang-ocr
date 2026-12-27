@@ -55,36 +55,53 @@ def entries(c, page, history=False):
 PRIVATE = re.compile(r"[\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]")
 
 
-def private_previews(c, page, meta, render):
+SINGLE = re.compile(r"[^\s【】][\ufe00-\ufe0f\U000e0100-\U000e01ef]?")
+
+
+def private_previews(c, page, meta, render, selected=None):
     """Per occurrence only: no global meaning is assigned to a private code."""
     text = page["text"]
-    if not PRIVATE.search(text):
-        return []
+    import bookfonts
+    import exports
+
     saved = {
         r["start"]: r
         for r in entries(c, page)
-        if r.get("png") and PRIVATE.fullmatch(r["raw"])
+        if r.get("png") and (r.get("inline") or PRIVATE.fullmatch(r["raw"]))
     }
     result = [
-        dict(start=pos, png=r["png"], box=r["box"], saved=True)
+        dict(
+            start=pos,
+            png=r["png"],
+            box=r["box"],
+            saved=True,
+            inline=r.get("inline", False),
+        )
         for pos, r in saved.items()
     ]
     blocks = meta.get("blocks", [])
     if (
         len(blocks) != 1
-        or "<left|up>" not in blocks[0].get("raw", "")
-        or text != page["original"]
+        or not re.search(r"<(?:far_)?left[|](?:far_)?up>", blocks[0].get("raw", ""))
+        or text != exports.normalize(page["original"])
+        or "【" in text
     ):
         return result
-    lines = text.split("\n")
+    lines = []
     targets = []
     start = 0
-    for col, line in enumerate(lines):
-        for m in PRIVATE.finditer(line):
-            offset = start + m.start()
-            if offset not in saved:
-                targets.append((offset, col, m.start()))
-        start += len(line) + 1
+    for col, line in enumerate(text.split("\n")):
+        units = re.findall(r".[\ufe00-\ufe0f\U000e0100-\U000e01ef]?", line)
+        lines.append(units)
+        for i, ch in enumerate(units):
+            if start not in saved and (
+                start == selected
+                or PRIVATE.fullmatch(ch)
+                or (exports.rare.fullmatch(ch) and not bookfonts.family(ch))
+            ):
+                targets.append((start, col, i))
+            start += len(ch)
+        start += 1
     if not targets:
         return result
     import layout
@@ -155,10 +172,8 @@ def add(c, page, data, render):
         clip = buf.getvalue()
     if not (reading or note or clip):
         abort(400, "请填写检索字、考释或框取字形")
-    if data.get("inline") and not (
-        clip and kind == "未编码字" and (raw == "〓" or PRIVATE.fullmatch(raw))
-    ):
-        abort(400, "行内字图仅适用于框取了原图的单个私用字或占位 〓")
+    if data.get("inline") and not (clip and SINGLE.fullmatch(raw)):
+        abort(400, "请先选中单个字并框取原图，再勾选行内字图")
     for other in entries(c, page):
         if other["start"] < start + len(raw) and start < other["start"] + len(
             other["raw"]
@@ -199,6 +214,88 @@ def replace(text, items, transform):
 
 def search_text(text, items):
     return replace(text, items, lambda r: r["reading"] or r["raw"])
+
+
+HAN = re.compile(r"[〇\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U00033479]")
+
+
+def parallel_reading(line, index, corpus):
+    """Require a unique reading with >=4 matching neighbours in another passage."""
+    left, right = line[:index], line[index + 1 :]
+    left = re.search(HAN.pattern + r"{0,8}$", left)[0]
+    right = re.match(HAN.pattern + r"{0,8}", right)[0]
+    # A gap at the edge of a transcription is not a shared character.
+    left = left.lstrip("缺")
+    right = right.rstrip("缺")
+    for size in range(min(8, len(left) + len(right)), 3, -1):
+        hits = {}
+        for a in range(max(0, size - len(right)), min(len(left), size) + 1):
+            prefix, suffix = left[len(left) - a :], right[: size - a]
+            # Literal prefilter avoids running an unanchored regex over the book.
+            anchor = max((prefix, suffix), key=len)
+            pattern = re.compile(
+                "(?=" + prefix + "(" + HAN.pattern + ")" + suffix + ")"
+            )
+            for leaf, passage in corpus:
+                if anchor not in passage:
+                    continue
+                for match in pattern.finditer(passage):
+                    if match[1] != "缺":
+                        hits.setdefault(match[1], leaf)
+                    if len(hits) > 1:
+                        return None
+        if hits:
+            ch, leaf = next(iter(hits.items()))
+            return dict(text=ch, source="parallel", leaf=leaf)
+    return None
+
+
+def annotate_images(rows):
+    """Enrich export copies only. Never turn conjectures into human readings."""
+    corpus = None
+    known = {}
+    for row in rows:
+        for item in row.get("readings", []):
+            if (
+                item.get("png")
+                and item.get("reading")
+                and SINGLE.fullmatch(item["raw"])
+            ):
+                known.setdefault(item["png"], set()).add(item["reading"])
+    for row in rows:
+        for item in row.get("readings", []):
+            if not (item.get("inline") and item.get("png")):
+                continue
+            ch = item["raw"]
+            matches = known.get(item["png"], set())
+            if item.get("reading"):
+                gloss = dict(text=item["reading"], source="human")
+            elif len(matches) == 1:
+                gloss = dict(text=next(iter(matches)), source="same_crop")
+            elif HAN.match(ch):
+                gloss = dict(text=ch, source="transcription")
+            else:
+                if corpus is None:
+                    corpus = [(r["n"], r["text"]) for r in rows]
+                start = item["start"]
+                text = row["text"]
+                gloss = parallel_reading(text, start, corpus) or dict(
+                    text="", source="unknown"
+                )
+            item["gloss"] = gloss
+
+
+def vector_value(item):
+    if "gloss" in item:
+        return item["gloss"]["text"] or "〓"
+    return item["reading"] or item["raw"]
+
+
+def gloss_label(item):
+    g = item["gloss"]
+    if not g["text"]:
+        return "〔拟释：未详〕"
+    return ("〔释字：" if g["source"] == "human" else "〔拟释：") + g["text"] + "〕"
 
 
 def contribution(c, page, data):
