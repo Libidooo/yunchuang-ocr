@@ -143,3 +143,45 @@ def framed_gaps(im, text):
         ):
             lines[i] = lines[i][:j] + "〓" + lines[i][j + 1 :]
     return "\n".join(lines)
+
+
+def vertical_glyph_boxes(im, lines, targets):
+    """Suggest crops only on ruled, right-to-left leaves with matching projections."""
+    ink = np.asarray(im.convert("L")) < 150
+    h, w = ink.shape
+    rules = np.flatnonzero(ink.mean(1) > 0.5)
+    if not rules.size or rules[-1] - rules[0] < h * 0.4:
+        return {}
+    middle = (rules[0] + rules[-1]) // 2
+    pad = max(3, w // 150)
+    top = int(rules[rules < middle][-1]) + pad
+    bottom = int(rules[rules > middle][0]) - pad
+    area = ink[top:bottom]
+    if not area.size:
+        return {}
+    columns = runs(area.sum(0) > max(5, h // 240))
+    if len(columns) != len(lines) + 2 or len(lines) < 4:
+        return {}
+    for x, y in (columns[0], columns[-1]):
+        if area[:, x:y].mean(0).max() < 0.5:
+            return {}
+    boxes = {}
+    for offset, col, index in targets:
+        left, right = columns[-2 - col]
+        width = right - left
+        if width < 10:
+            continue
+        cells = runs(area[:, left:right].sum(1) > 1)
+        if len(cells) != len(lines[col]) or len(cells) < 3:
+            continue
+        a, b = cells[index]
+        if not 0.25 * width <= b - a <= 1.6 * width:
+            continue
+        margin = max(1, width // 16)
+        boxes[offset] = [
+            max(0, left - margin) / w,
+            max(0, top + a - margin) / h,
+            min(w, right + margin) / w,
+            min(h, top + b + margin) / h,
+        ]
+    return boxes

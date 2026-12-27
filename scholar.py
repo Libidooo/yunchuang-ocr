@@ -52,6 +52,60 @@ def entries(c, page, history=False):
     return sorted(result, key=lambda r: r["start"])
 
 
+PRIVATE = re.compile(r"[\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]")
+
+
+def private_previews(c, page, meta, render):
+    """Per occurrence only: no global meaning is assigned to a private code."""
+    text = page["text"]
+    if not PRIVATE.search(text):
+        return []
+    saved = {
+        r["start"]: r
+        for r in entries(c, page)
+        if r.get("png") and PRIVATE.fullmatch(r["raw"])
+    }
+    result = [
+        dict(start=pos, png=r["png"], box=r["box"], saved=True)
+        for pos, r in saved.items()
+    ]
+    blocks = meta.get("blocks", [])
+    if (
+        len(blocks) != 1
+        or "<left|up>" not in blocks[0].get("raw", "")
+        or text != page["original"]
+    ):
+        return result
+    lines = text.split("\n")
+    targets = []
+    start = 0
+    for col, line in enumerate(lines):
+        for m in PRIVATE.finditer(line):
+            offset = start + m.start()
+            if offset not in saved:
+                targets.append((offset, col, m.start()))
+        start += len(line) + 1
+    if not targets:
+        return result
+    import layout
+
+    image = render()
+    for offset, box in layout.vertical_glyph_boxes(image, lines, targets).items():
+        crop = image.crop(tuple(round(v * s) for v, s in zip(box, image.size * 2)))
+        crop.thumbnail((128, 128))
+        buf = io.BytesIO()
+        crop.save(buf, "PNG")
+        result.append(
+            dict(
+                start=offset,
+                box=box,
+                png=base64.b64encode(buf.getvalue()).decode(),
+                saved=False,
+            )
+        )
+    return result
+
+
 def add(c, page, data, render):
     text = page["text"]
     start = data.get("start")
@@ -101,8 +155,10 @@ def add(c, page, data, render):
         clip = buf.getvalue()
     if not (reading or note or clip):
         abort(400, "请填写检索字、考释或框取字形")
-    if data.get("inline") and not (clip and kind == "未编码字" and raw == "〓"):
-        abort(400, "行内字图仅适用于框取了原图的单个未编码占位 〓")
+    if data.get("inline") and not (
+        clip and kind == "未编码字" and (raw == "〓" or PRIVATE.fullmatch(raw))
+    ):
+        abort(400, "行内字图仅适用于框取了原图的单个私用字或占位 〓")
     for other in entries(c, page):
         if other["start"] < start + len(raw) and start < other["start"] + len(
             other["raw"]

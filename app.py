@@ -345,7 +345,20 @@ def page(b, n):
             "select coalesce(json_extract(meta,'$.source_page'),n) from pages where book=? order by n desc limit 1",
             (b,),
         ).fetchone()[0]
-        return prepared(row) | {
+        data = prepared(row)
+        previews = []
+        if row["state"] == "done" and scholar.PRIVATE.search(data["text"]):
+
+            def render_leaf():
+                image = engine.render(path(b), source)
+                return image.crop(meta["box"]) if meta.get("box") else image
+
+            try:
+                previews = scholar.private_previews(c, data, meta, render_leaf)
+            except Exception:
+                app.logger.exception("字图预览失败，保留原码")
+        return data | {
+            "private_glyphs": previews,
             "previous": bool(
                 c.execute(
                     "select 1 from previous_ocr where book=? and n=?", (b, n)

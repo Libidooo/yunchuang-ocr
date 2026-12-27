@@ -376,7 +376,7 @@ def export(book, rows, kind, lines="keep", linked=False):
         ).encode()
     if kind == "glyphs":
         records = [
-            f"{label(p)} · 第 {g['line']} 行 | {g['char']} | {g['code']} | {bookfonts.family(g['char']) or '字库未覆盖，需核查'} | {g['context']}"
+            f"{label(p)} · 第 {g['line']} 行 | {g['char']} | {g['code']} | {'私用码，通用字库未覆盖，请核查原图与考释' if scholar.PRIVATE.fullmatch(g['char']) else bookfonts.family(g['char']) or '字库未覆盖，需核查'} | {g['context']}"
             for p in pages
             for g in p["rare_chars"]
         ]

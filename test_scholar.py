@@ -66,6 +66,53 @@ class Readings(unittest.TestCase):
             self.assertEqual(res.status_code, 200, res.json)
             return res.json["items"][0]["id"]
 
+    def test_private_char_preserved_with_inline_evidence(self):
+        text = "𠛬\ue830聖漢\ue830"
+        with app.db() as c:
+            c.execute("update pages set text=?,original=?", (text, text))
+        with patch.object(
+            app.engine, "render", return_value=Image.new("L", (200, 200))
+        ):
+            added = self.post(
+                "add",
+                kind="未编码字",
+                start=1,
+                raw="\ue830",
+                box=[0.1, 0.1, 0.2, 0.2],
+                inline=True,
+            )
+        self.assertEqual(added.status_code, 200)
+        page = self.client.get(f"/page/{self.b}/1").json
+        self.assertEqual([g["start"] for g in page["private_glyphs"]], [1])
+        self.assertTrue(page["private_glyphs"][0]["saved"])
+        url = f"/export/{self.b}/"
+        self.assertEqual(
+            json.loads(self.client.get(url + "jsonl").data)["original_text"], text
+        )
+        md = self.client.get(url + "md").data.decode()
+        self.assertIn("data:image/png", md)
+        self.assertIn("聖漢\ue830", md)
+        with zipfile.ZipFile(BytesIO(self.client.get(url + "vertical").data)) as doc:
+            self.assertIn("word/media/image1.png", doc.namelist())
+        self.assertIn("私用码", self.client.get(url + "glyphs").data.decode())
+
+    def test_private_preview_requires_matching_layout(self):
+        from PIL import ImageDraw
+        import layout
+
+        image = Image.new("L", (200, 300), 255)
+        pen = ImageDraw.Draw(image)
+        pen.rectangle((5, 10, 195, 285), outline=0, width=3)
+        for x in (25, 65, 105, 145):
+            for y in (30, 70, 110):
+                pen.rectangle((x, y, x + 19, y + 19), fill=0)
+        lines = ["甲乙丙"] * 4
+        boxes = layout.vertical_glyph_boxes(image, lines, [(4, 1, 1)])
+        l, t, r, b = boxes[4]
+        self.assertTrue(l < 115 / 200 < r and t < 80 / 300 < b)
+        lines[1] = "甲乙"
+        self.assertFalse(layout.vertical_glyph_boxes(image, lines, [(4, 1, 1)]))
+
     def test_export_and_stale(self):
         key = self.add()
         self.assertEqual(
