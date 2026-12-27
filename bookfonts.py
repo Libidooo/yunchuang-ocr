@@ -1,4 +1,4 @@
-"""Local Hanazono fonts for proofreading and document-specific Word subsets."""
+"""Local WenJin and Hanazono fonts for proofreading and document-specific Word subsets."""
 
 from functools import lru_cache
 from io import BytesIO
@@ -15,20 +15,48 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from lxml import etree
 
+DIR = Path(__file__).parent / "fonts"
 FONTS = {
+    f"WenJin Mincho Plane {i}": DIR / f"WenJinMinchoP{i}-Regular.ttf"
+    for i in (0, 2, 3)
+    if (DIR / f"WenJinMinchoP{i}-Regular.ttf").is_file()
+} | {
     name: Path(__file__).parent / "fonts" / (name + ".ttf")
     for name in ("HanaMinB", "HanaMinA")
 }
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=None)
 def coverage(name):
     with TTFont(FONTS[name], lazy=True) as font:
         return frozenset(font.getBestCmap())
 
 
+@lru_cache(maxsize=None)
+def variants(name):
+    with TTFont(FONTS[name], lazy=True) as font:
+        return {
+            (base, vs)
+            for t in font["cmap"].tables
+            if t.format == 14
+            for vs, pairs in t.uvsDict.items()
+            for base, _ in pairs
+        }
+
+
 def family(ch):
-    return next((name for name in FONTS if ord(ch) in coverage(name)), None)
+    base = ord(ch[0])
+    if 0xE000 <= base <= 0xF8FF or base >= 0xF0000:
+        return None  # Private-use glyphs have no portable meaning.
+    return next(
+        (
+            name
+            for name in FONTS
+            if base in coverage(name)
+            and (len(ch) == 1 or (base, ord(ch[1])) in variants(name))
+        ),
+        None,
+    )
 
 
 @lru_cache(maxsize=6)
@@ -60,7 +88,7 @@ def embed(document, used):
         for i, value in enumerate(key.bytes[::-1] * 2):
             data[i] ^= value
         part = Part(
-            PackURI(f"/word/fonts/{name}.odttf"),
+            PackURI(f"/word/fonts/{FONTS[name].stem}.odttf"),
             "application/vnd.openxmlformats-officedocument.obfuscatedFont",
             bytes(data),
             table.package,
@@ -87,49 +115,55 @@ def _register_windows(path):
     import ctypes
     import winreg
 
-    key = r'Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+    key = r"Software\Microsoft\Windows NT\CurrentVersion\Fonts"
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as fonts:
-        title = path.stem + ' (TrueType)'
+        title = path.stem + " (TrueType)"
         try:
             existing = winreg.QueryValueEx(fonts, title)[0]
         except FileNotFoundError:
             winreg.SetValueEx(fonts, title, 0, winreg.REG_SZ, str(path))
         else:
             if Path(existing) != path:
-                raise FileExistsError(f'已注册其他字体：{existing}')
+                raise FileExistsError(f"已注册其他字体：{existing}")
             return
     if not ctypes.windll.gdi32.AddFontResourceW(str(path)):
-        raise OSError('请注销并重新登录以加载字体')
-    ctypes.windll.user32.SendNotifyMessageW(0xffff, 0x001d, 0, 0)
+        raise OSError("请注销并重新登录以加载字体")
+    ctypes.windll.user32.SendNotifyMessageW(0xFFFF, 0x001D, 0, 0)
 
 
 def install_user_fonts():
     import os
     import sys
 
-    if os.getenv('GUJI_SKIP_FONTS') == '1':
+    if os.getenv("GUJI_SKIP_FONTS") == "1":
         return
-    if sys.platform == 'darwin':
-        folder = Path.home() / 'Library/Fonts'
-    elif sys.platform == 'win32':
-        folder = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local') / 'Microsoft/Windows/Fonts'
+    if sys.platform == "darwin":
+        folder = Path.home() / "Library/Fonts"
+    elif sys.platform == "win32":
+        folder = (
+            Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+            / "Microsoft/Windows/Fonts"
+        )
     else:
-        folder = Path(os.getenv('XDG_DATA_HOME') or Path.home() / '.local/share') / 'fonts'
+        folder = (
+            Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "fonts"
+        )
     for source in FONTS.values():
         try:
             folder.mkdir(parents=True, exist_ok=True)
             target = folder / source.name
             if not target.exists():
                 import shutil
-                print(f'为当前用户安装字体：{source.name}', flush=True)
-                with source.open('rb') as src, target.open('xb') as dst:
+
+                print(f"为当前用户安装字体：{source.name}", flush=True)
+                with source.open("rb") as src, target.open("xb") as dst:
                     try:
                         shutil.copyfileobj(src, dst)
                     except BaseException:
                         dst.close()
                         target.unlink()
                         raise
-            if sys.platform == 'win32':
+            if sys.platform == "win32":
                 _register_windows(target)
         except OSError as exc:
-            print(f'请手动安装 {source}：{exc}', flush=True)
+            print(f"请手动安装 {source}：{exc}", flush=True)

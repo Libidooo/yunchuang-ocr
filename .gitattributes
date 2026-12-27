@@ -1,1 +1,3 @@
 revision.txt export-subst
+
+contributions/records/** export-ignore

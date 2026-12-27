@@ -88,7 +88,7 @@ def archive_plan(sha):
 def allowed(name):
     return bool(
         re.fullmatch(
-            r"[A-Za-z0-9_\-一-鿿]+\.(py|html|js|css|md|command|bat|ps1|sh)|requirements\.txt|(?:manifest|chunks)\.json|docs/[\w-]+\.png|fonts/(?:HanaMin[AB]\.ttf|LICENSE\.txt)",
+            r"[A-Za-z0-9_\-一-鿿]+\.(py|html|js|css|md|command|bat|ps1|sh)|requirements\.txt|(?:manifest|chunks)\.json|contributions/README\.md|docs/[\w-]+\.png|fonts/(?:HanaMin[AB]\.ttf|WenJinMinchoP[023]-Regular\.ttf|WenJin-LICENSE\.md|LICENSE\.txt)",
             name,
         )
     )
@@ -135,7 +135,10 @@ def check(force=False):
                 elif VERSION.is_file() and re.fullmatch(
                     "[a-f0-9]{40}", VERSION.read_text().strip()
                 ):
-                    changes = VERSION.read_text().strip() != sha
+                    changes = VERSION.read_text().strip() != sha or any(
+                        not (ROOT / f"fonts/WenJinMinchoP{i}-Regular.ttf").exists()
+                        for i in (0, 2, 3)
+                    )
                 else:
                     try:
                         sha, changes = plan()

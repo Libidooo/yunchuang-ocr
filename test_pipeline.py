@@ -46,8 +46,10 @@ class Workflow(unittest.TestCase):
     def test_user_fonts(self):
         import bookfonts
 
-        with TemporaryDirectory() as temp, patch("sys.platform", "darwin"), patch.dict(
-            os.environ, HOME=temp, GUJI_SKIP_FONTS="1"
+        with (
+            TemporaryDirectory() as temp,
+            patch("sys.platform", "darwin"),
+            patch.dict(os.environ, HOME=temp, GUJI_SKIP_FONTS="1"),
         ):
             src = Path(temp) / "sample.ttf"
             src.write_bytes(b"test")
@@ -67,7 +69,7 @@ class Workflow(unittest.TestCase):
         from docx.oxml import parse_xml
         from docx.oxml.ns import qn
         from fontTools.ttLib import TTFont
-        import exports
+        import exports, bookfonts
 
         book = dict(id="test", name="字库.pdf", mode="auto")
         row = dict(
@@ -91,12 +93,15 @@ class Workflow(unittest.TestCase):
                 self.assertIn("\ue001", "".join(body.itertext()))
                 self.assertNotIn("待核对", "".join(body.itertext()))
                 self.assertIn("口〓", "".join(body.itertext()))
-                for name, chars in [("HanaMinA", "祖捨報"), ("HanaMinB", "𠛬𣱵𨯳")]:
+                for chars in "祖捨報𠛬𣱵𨯳":
+                    name = bookfonts.family(chars)
                     entry = next(e for e in table if e.get(qn("w:name")) == name)
                     key = UUID(
                         entry.find(qn("w:embedRegular")).get(qn("w:fontKey"))
                     ).bytes[::-1]
-                    data = bytearray(doc.read(f"word/fonts/{name}.odttf"))
+                    data = bytearray(
+                        doc.read(f"word/fonts/{bookfonts.FONTS[name].stem}.odttf")
+                    )
                     for i in range(32):
                         data[i] ^= key[i % 16]
                     with TTFont(io.BytesIO(data)) as font:
@@ -128,7 +133,9 @@ class Workflow(unittest.TestCase):
     def test_placeholders(self):
         import exports, layout
 
-        self.assertEqual(exports.normalize("□■⬜️�【缺字】口？○𡨜"), "〓〓〓〓〓口？○𡨜")
+        self.assertEqual(
+            exports.normalize("□■⬜️�【缺字】口？○𡨜"), "〓〓〓〓〓口？○𡨜"
+        )
         self.assertEqual(
             exports.normalize("□□口口口口\n○口", ocr=True), "〓" * 6 + "\n〓〓"
         )

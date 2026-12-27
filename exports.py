@@ -1,4 +1,6 @@
 import bookfonts
+import scholar
+import base64
 import io
 import json
 import re
@@ -18,7 +20,14 @@ def xml(tag, **attrs):
 
 
 tag = re.compile(r"【(夹注|印章)：([^【】\r\n]+)】")
-rare = re.compile("[\u3400-\u4dbf\uf900-\ufaff\U00020000-\U000323af\ue000-\uf8ff]")
+selector = r"[\ufe00-\ufe0f\U000e0100-\U000e01ef]"
+rare = re.compile(
+    r"(?:[\u3400-\u4dbf\uf900-\ufaff\U00020000-\U00033479\ue000-\uf8ff\U000f0000-\U0010fffd\u9feb-\u9fff]"
+    + selector
+    + r"?|[\u4e00-\u9fea]"
+    + selector
+    + r")"
+)
 
 
 # One explicit placeholder per lost character. A variation selector belongs to its box.
@@ -61,7 +70,7 @@ def glyphs(text):
     return [
         dict(
             char=m[0],
-            code=f"U+{ord(m[0]):04X}",
+            code=" ".join(f"U+{ord(c):04X}" for c in m[0]),
             line=text.count("\n", 0, m.start()) + 1,
             context=text[max(0, m.start() - 5) : m.end() + 5].replace("\n", " "),
         )
@@ -87,8 +96,17 @@ def word(pages, vertical):
     used = {}
 
     def runs(paragraph, text):
-        for item in re.split("(" + rare.pattern + ")", text):
+        for item in re.split("(" + rare.pattern + r"|<<YC-[a-f0-9]{32}>>)", text):
             if not item:
+                continue
+            if item.startswith("<<YC-") and item[2:-2] in row.get("inline_images", {}):
+                run = paragraph.add_run()
+                pic = run.add_picture(
+                    io.BytesIO(base64.b64decode(row["inline_images"][item[2:-2]])),
+                    width=Pt(12),
+                    height=Pt(12),
+                )
+                pic._inline.docPr.set("descr", item[2:-2])
                 continue
             run = paragraph.add_run(item)
             if rare.fullmatch(item) and (name := bookfonts.family(item)):
@@ -132,8 +150,9 @@ def word(pages, vertical):
         issues = row["issues"] if not row["checked"] else []
         marks = [a.split(" · ")[0][5:] for a in issues if a.startswith("低分词元 ")]
         pattern = (
-            "([□�〓?？口○]|"
+            "("
             + rare.pattern
+            + r"|<<YC-[a-f0-9]{32}>>|[□�〓?？口○]"
             + "".join("|" + re.escape(v) for v in set(marks) if v)
             + ")"
         )
@@ -266,12 +285,38 @@ def model_text(book, rows, corrected=False):
     return ("\n".join(lines) + "\n").encode("utf-8-sig")
 
 
-def export(book, rows, kind, lines="keep"):
+def export(book, rows, kind, lines="keep", linked=False):
     pages = []
     for row in rows:
         meta = json.loads(row["meta"])
         meta.pop("first_draft", None)
         text = row["text"]  # Already prepared by the same path as the editor.
+        records = dict(row).get("readings", [])
+        if kind == "jsonl":
+            meta["original_text"] = text
+            meta["search_text"] = scholar.search_text(text, records)
+            meta["readings"] = records
+        if kind in ("vertical", "horizontal", "md"):
+            images = {
+                r["id"]: r["png"] for r in records if r.get("inline") and r.get("png")
+            }
+
+            def visual(r):
+                key = r["id"]
+                if key not in images:
+                    return r["raw"]
+                if kind == "md":
+                    src = (
+                        "glyphs/" + key + ".png"
+                        if linked
+                        else "data:image/png;base64," + images[key]
+                    )
+                    return f"![{key}]({src})"
+                return f"<<{key}>>"
+
+            text = scholar.replace(text, records, visual)
+            if kind != "md":
+                meta["inline_images"] = images
         meta.setdefault("source_page", row["n"])
         meta.setdefault("position", "整页")
         ref = dict(
@@ -369,7 +414,7 @@ def structure(meta):
 
         # Two side-by-side single characters embedded in one vertical column.
         # Require main text on both sides. A true column shift or seal stays separate.
-        han = r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]"
+        han = r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U00033479]"
         raw = re.sub(
             rf"(?<={han})<right\|down>({han})<left>({han})<right\|down>(?={han})",
             r"【夹注：\1\2】",

@@ -20,6 +20,7 @@ import engine
 import exports
 import layout
 import updater
+import scholar
 
 INSTANCE = uuid.uuid4().hex
 validation = "等待权重"
@@ -47,6 +48,7 @@ SCHEMA = """PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS previous_ocr(book TEXT,n INT,snapshot TEXT,PRIMARY KEY(book,n));
     CREATE TABLE IF NOT EXISTS books(id TEXT PRIMARY KEY,name TEXT,mode TEXT,total INTEGER);
     CREATE TABLE IF NOT EXISTS pages(book TEXT,n INT,state TEXT DEFAULT 'queued',original TEXT DEFAULT '',text TEXT DEFAULT '',meta TEXT DEFAULT '{}',checked INT DEFAULT 0,error TEXT DEFAULT '',rev INT DEFAULT 0,priority TEXT,PRIMARY KEY(book,n));"""
+SCHEMA += scholar.SCHEMA
 with db() as c:
     c.executescript(SCHEMA)
 
@@ -134,7 +136,7 @@ def delete_book(b):
             (b,),
         ).fetchone():
             abort(409, "请先停止本书识别，再删除")
-        for table in ("previous_ocr", "pages"):
+        for table in ("previous_ocr", "readings", "pages"):
             c.execute(f"delete from {table} where book=?", (b,))
         c.execute("delete from books where id=?", (b,))
         path(b).unlink(missing_ok=True)
@@ -246,12 +248,7 @@ def priority_reason(draft, issues):
     reasons = [kind for kind in ("夹注", "印章") if kind in kinds]
     flat = exports.tag.sub(r"\2", draft).replace("\n", "")
     red = {m.start() for m in re.finditer("[□�〓]", flat)}
-    attention = {
-        m.start()
-        for m in re.finditer(
-            r"[?？\u3400-\u4dbf\uf900-\ufaff\U00020000-\U000323af\ue000-\uf8ff]", flat
-        )
-    }
+    attention = {m.start() for m in re.finditer(r"[?？]|" + exports.rare.pattern, flat)}
     for issue in issues:
         match = re.fullmatch(r"低分词元 (.+?) · (\d+)% ｜(.*)", issue)
         if not match or int(match[2]) >= 55 or "�" in match[1]:
@@ -409,6 +406,72 @@ def save(b, n):
     return dict(ok=True)
 
 
+@app.get("/readings/<b>/<int:n>")
+@app.post("/readings/<b>/<int:n>")
+def readings(b, n):
+    data = request.get_json() if request.method == "POST" else {}
+    action = data.get("action")
+    with db() as c:
+        if action:
+            c.execute("begin immediate")
+        row = c.execute("select * from pages where book=? and n=?", (b, n)).fetchone()
+        if (
+            not row
+            or row["state"] != "done"
+            or (action and data.get("rev") != row["rev"])
+        ):
+            abort(409, "书影状态发生变化，请重新打开")
+        page = prepared(row)
+        if action == "add":
+
+            def render():
+                meta = json.loads(page["meta"])
+                image = engine.render(path(b), meta.get("source_page", n))
+                return image.crop(meta["box"]) if meta.get("box") else image
+
+            scholar.add(c, page, data, render)
+        elif action == "remove":
+            c.execute(
+                "delete from readings where book=? and n=? and id=?", (b, n, data["id"])
+            )
+        elif action in ("preview", "publish"):
+            payload = scholar.contribution(c, page, data)
+            token = scholar.digest(payload)
+            if action == "preview":
+                return dict(payload=payload, token=token)
+            if data.get("token") != token or data.get("confirmed") is not True:
+                abort(409, "请重新预览并确认公开内容")
+        if action != "publish":
+            return dict(
+                items=scholar.entries(c, page, True), checked=bool(page["checked"])
+            )
+    # Do not block OCR/save while waiting for GitHub.
+    release_write(None)
+    return dict(url=scholar.publish(payload))
+
+
+@app.get("/reading-search")
+def reading_search():
+    query = request.args.get("q", "").strip()[:64]
+    with db() as c:
+        items = []
+        for row in c.execute(
+            """select b.name,r.book,r.n,r.item,r.clip from readings r
+          join books b on b.id=r.book where instr(json_extract(item,'$.raw')||' '||
+          json_extract(item,'$.reading')||' '||json_extract(item,'$.note'),?)>0
+          order by r.rowid desc limit 40""",
+            (query,),
+        ):
+            item = json.loads(row["item"])
+            item.update(book=row["book"], n=row["n"], source=row["name"])
+            if row["clip"]:
+                import base64
+
+                item["png"] = base64.b64encode(row["clip"]).decode()
+            items.append(item)
+    return dict(items=items)
+
+
 @app.post("/redo/<b>/<int:n>")
 def redo(b, n):
     d = request.json
@@ -538,6 +601,9 @@ def output(b, kind):
                     + "-模型原文.txt",
                 )
             rows = [prepared(r, initial) for r in rows]
+            if not initial and kind not in ("glyphs", "review"):
+                for row in rows:
+                    row["readings"] = scholar.entries(c, row)
             count += 1
             stem = Path(book["name"]).stem[:65] + "-" + book["id"][:6] + suffix
             if initial:
@@ -568,16 +634,31 @@ def output(b, kind):
                     continue
                 if initial and k == "review":
                     continue
-                z.writestr(stem + "/" + label, exports.export(book, rows, k, lines))
+                if k == "md":
+                    import base64
+
+                    for row in rows:
+                        for item in row.get("readings", []):
+                            if "png" in item:
+                                z.writestr(
+                                    stem + "/glyphs/" + item["id"] + ".png",
+                                    base64.b64decode(item["png"]),
+                                )
+                z.writestr(
+                    stem + "/" + label,
+                    exports.export(book, rows, k, lines, linked=True),
+                )
         if not count:
             abort(409, "本册还没有识别完成的书影" if partial else "尚无完整识别的书籍")
     out.seek(0)
     return send_file(
         out,
         as_attachment=True,
-        download_name=stem + ".zip"
-        if partial
-        else ("古籍原始识别文本.zip" if initial else "古籍校勘稿.zip"),
+        download_name=(
+            stem + ".zip"
+            if partial
+            else ("古籍原始识别文本.zip" if initial else "古籍校勘稿.zip")
+        ),
     )
 
 
