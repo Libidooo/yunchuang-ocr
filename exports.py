@@ -94,7 +94,10 @@ def word(pages, vertical):
             if rare.fullmatch(item) and (name := bookfonts.family(item)):
                 used.setdefault(name, set()).add(item)
                 run.font.name = name
-                run._r.rPr.rFonts.set(qn("w:eastAsia"), name)
+                fonts = run._r.rPr.rFonts
+                fonts.set(qn("w:eastAsia"), name)
+                fonts.set(qn("w:cs"), name)
+                fonts.set(qn("w:hint"), "eastAsia")
             yield run
 
     d = Document()
@@ -126,8 +129,6 @@ def word(pages, vertical):
         r = p.add_run(label(row))
         r.font.size = Pt(10)
         r.font.color.rgb = RGBColor.from_string("785438")
-        if not row["checked"] and not row["initial"]:
-            p.add_run("  待核对").font.highlight_color = WD_COLOR_INDEX.YELLOW
         issues = row["issues"] if not row["checked"] else []
         marks = [a.split(" · ")[0][5:] for a in issues if a.startswith("低分词元 ")]
         pattern = (
@@ -136,11 +137,6 @@ def word(pages, vertical):
             + "".join("|" + re.escape(v) for v in set(marks) if v)
             + ")"
         )
-        if row["rare_chars"] and not row["initial"]:
-            p.add_run(
-                "  生僻字："
-                + "、".join(dict.fromkeys(x["code"] for x in row["rare_chars"]))
-            ).font.size = Pt(9)
         for line_no, line in enumerate(row["text"].split("\n"), 1):
             p = d.add_paragraph()
             bookmark += 1
@@ -275,7 +271,7 @@ def export(book, rows, kind, lines="keep"):
     for row in rows:
         meta = json.loads(row["meta"])
         meta.pop("first_draft", None)
-        text = normalize(row["text"], ocr=dict(row).get("rev") == 0)
+        text = row["text"]  # Already prepared by the same path as the editor.
         meta.setdefault("source_page", row["n"])
         meta.setdefault("position", "整页")
         ref = dict(
@@ -328,12 +324,7 @@ def export(book, rows, kind, lines="keep"):
             + book["name"]
             + "\n\n"
             + "\n\n".join(
-                "## %s%s\n\n%s"
-                % (
-                    label(p),
-                    "" if p["checked"] or p["initial"] else " · 待核对",
-                    p["text"].replace("\n", "  \n"),
-                )
+                "## %s\n\n%s" % (label(p), p["text"].replace("\n", "  \n"))
                 for p in pages
             )
             + "\n"

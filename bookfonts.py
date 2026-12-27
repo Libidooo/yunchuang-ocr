@@ -4,6 +4,7 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
+from unicodedata import normalize
 
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
@@ -39,7 +40,9 @@ def font_subset(name, chars):
     buf = BytesIO()
     with TTFont(FONTS[name], recalcTimestamp=False) as font:
         cutter = subset.Subsetter(options=options)
-        cutter.populate(text=chars)
+        # Some renderers normalize compatibility ideographs during shaping.
+        # Include both mappings in the font, never normalize the document text.
+        cutter.populate(text=chars + normalize("NFC", chars))
         cutter.subset(font)
         font.save(buf)
     return buf.getvalue()
@@ -78,3 +81,55 @@ def embed(document, used):
         settings.insert_element_before(
             OxmlElement(prop), "w:proofState", "w:defaultTabStop", "w:compat"
         )
+
+
+def _register_windows(path):
+    import ctypes
+    import winreg
+
+    key = r'Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as fonts:
+        title = path.stem + ' (TrueType)'
+        try:
+            existing = winreg.QueryValueEx(fonts, title)[0]
+        except FileNotFoundError:
+            winreg.SetValueEx(fonts, title, 0, winreg.REG_SZ, str(path))
+        else:
+            if Path(existing) != path:
+                raise FileExistsError(f'已注册其他字体：{existing}')
+            return
+    if not ctypes.windll.gdi32.AddFontResourceW(str(path)):
+        raise OSError('请注销并重新登录以加载字体')
+    ctypes.windll.user32.SendNotifyMessageW(0xffff, 0x001d, 0, 0)
+
+
+def install_user_fonts():
+    import os
+    import sys
+
+    if os.getenv('GUJI_SKIP_FONTS') == '1':
+        return
+    if sys.platform == 'darwin':
+        folder = Path.home() / 'Library/Fonts'
+    elif sys.platform == 'win32':
+        folder = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local') / 'Microsoft/Windows/Fonts'
+    else:
+        folder = Path(os.getenv('XDG_DATA_HOME') or Path.home() / '.local/share') / 'fonts'
+    for source in FONTS.values():
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / source.name
+            if not target.exists():
+                import shutil
+                print(f'为当前用户安装字体：{source.name}', flush=True)
+                with source.open('rb') as src, target.open('xb') as dst:
+                    try:
+                        shutil.copyfileobj(src, dst)
+                    except BaseException:
+                        dst.close()
+                        target.unlink()
+                        raise
+            if sys.platform == 'win32':
+                _register_windows(target)
+        except OSError as exc:
+            print(f'请手动安装 {source}：{exc}', flush=True)

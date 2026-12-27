@@ -90,7 +90,7 @@ dialog{color:inherit;width:min(460px,94vw);max-height:92vh;padding:0 22px 20px;o
 <h4>缺字与字体</h4>
 <p class="samples"><span><b>〓</b><br>原书缺字</span><span><b>口</b><br>正常汉字</span><span><b>□</b><br>对照书影</span></p>
 <p>为避免方框与汉字「口」混淆，确认原书缺字后，<b>一字用一个 〓</b>。选中文字点「〓 缺字」会把整段换成一个符号；没有选区时在光标处插入。遇到连续缺字，请逐个核对数量。</p>
-<p>工作台自带花园明朝字库，像 <span class="example" style="padding:0 4px;border:0">𠛬、𣱵</span> 这样的字可直接校对。导出 Word 时，程序会嵌入字库收录的生僻字。</p>
+<p>工作台自带花园明朝字库，像 <span class="example" style="padding:0 4px;border:0">𠛬、𣱵</span> 这样的字可直接校对。启动时会为当前用户安装 HanaMinA、HanaMinB。Word 还会嵌入用到的生僻字。首次安装后请完全退出并重开 Word 或 WPS。</p><p>Markdown 保留原字、夹注和印章标记，不嵌入字体。若有空框，请在阅读器的备用字体中加入 HanaMinA 和 HanaMinB。</p>
 <details><summary>Word 里仍有空框，怎么办？</summary><p>先保留原字，不要改成 〓。在「下载校勘稿 → 文件格式 → 生僻字报告」查原页、行号和码位。若列出字体名，尝试用桌面版 Word 打开，或安装程序 fonts 文件夹内的同名字体后重开文档。若标为「字库未覆盖」，需另找支持该码位的字体。</p><p>仍有问题时，请把报告对应条目、原图和 Word 截图、系统及 Word 版本发给项目负责人。</p></details>
 <h4>夹注｜把小字放回它解释的词旁</h4>
 <p>先看小字在解释哪段正文。若一栏内分成两列小字，先依原书顺序读完两列，再接回大字。不要把版心页码、栏外题记仅凭字号标成夹注。</p>
@@ -267,7 +267,7 @@ function updateDownload(){
  if(partial)params.set('partial','1');
  if(syncModel)params.set('model','1');
  $('confirmDownload').dataset.url=`/export/${dialog.dataset.target}/${word?orientation:kind}?${params}`;
- $('formatHelp').textContent=model?'按原 PDF 页、位置和书影编号排列，不改变模型分行。':report?'按原 PDF 页、书影和行号列出可能需要扩展字体的字、码位及上下文。':review?'只列出尚未核定的书影。':(zip?'包含 Word、Markdown、JSONL'+(dialog.dataset.initial==='1'?'。':' 和待核清单。'):word?'每幅书影另起一页。':'纯文本不区分横竖排。')+(lines==='flow'?'只合并同一幅内的文字，不跨页。':'保留识别或校订时的分行。');
+ $('formatHelp').textContent=model?'按原 PDF 页、位置和书影编号排列，不改变模型分行。':report?'按原 PDF 页、书影和行号列出可能需要扩展字体的字、码位及上下文。':review?'只列出尚未核定的书影。':(zip?'包含 Word、Markdown、JSONL'+(dialog.dataset.initial==='1'?'。':' 和待核清单。'):word?'每幅书影另起一页。':kind==='md'?'Markdown 保留原字和夹注、印章标记，不嵌入字体。显示取决于阅读器和本机字库。':'纯文本不区分横竖排。')+(lines==='flow'?'只合并同一幅内的文字，不跨页。':'保留识别或校订时的分行。');
  if(syncModel)$('formatHelp').textContent+=initial?' 另附模型原文。':' 另附模型原文和保留方向代码的校勘副本。无法对齐的书影会标明并保留原文。';
 }
 function showDownload(){

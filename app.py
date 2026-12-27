@@ -704,6 +704,9 @@ def run_page(b, n, mode):
 
 if __name__ == "__main__":
     from waitress import create_server
+    import bookfonts
+
+    bookfonts.install_user_fonts()
 
     port = int(os.getenv("GUJI_PORT", "8716"))
     server = create_server(

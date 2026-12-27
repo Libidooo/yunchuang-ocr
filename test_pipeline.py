@@ -43,6 +43,25 @@ class Workflow(unittest.TestCase):
                 self.assertEqual(part["source_page"], leaf["source_page"])
                 self.assertEqual(part["position"], leaf["position"])
 
+    def test_user_fonts(self):
+        import bookfonts
+
+        with TemporaryDirectory() as temp, patch("sys.platform", "darwin"), patch.dict(
+            os.environ, HOME=temp, GUJI_SKIP_FONTS="1"
+        ):
+            src = Path(temp) / "sample.ttf"
+            src.write_bytes(b"test")
+            dst = Path(temp) / "Library/Fonts/sample.ttf"
+            with patch.object(bookfonts, "FONTS", {"sample": src}):
+                bookfonts.install_user_fonts()
+                self.assertFalse(dst.exists())
+                os.environ["GUJI_SKIP_FONTS"] = "0"
+                bookfonts.install_user_fonts()
+                self.assertEqual(dst.read_bytes(), b"test")
+                dst.write_bytes(b"existing")
+                bookfonts.install_user_fonts()
+                self.assertEqual(dst.read_bytes(), b"existing")
+
     def test_embedded_fonts(self):
         from uuid import UUID
         from docx.oxml import parse_xml
@@ -53,12 +72,16 @@ class Workflow(unittest.TestCase):
         book = dict(id="test", name="字库.pdf", mode="auto")
         row = dict(
             n=1,
-            checked=True,
+            checked=False,
+            rev=0,
             original="甲",
-            text="𠛬【夹注：𣱵】【印章：祖】\ue001",
+            text="口〓捨報𨯳𠛬【夹注：𣱵】【印章：祖】\ue001",
             meta="{}",
         )
         self.assertIn("字库未覆盖", exports.export(book, [row], "glyphs").decode())
+        markdown = exports.export(book, [row], "md").decode()
+        self.assertNotIn("待核对", markdown)
+        self.assertIn(row["text"], markdown)
         for direction in ("vertical", "horizontal"):
             with zipfile.ZipFile(
                 io.BytesIO(exports.export(book, [row], direction))
@@ -66,7 +89,9 @@ class Workflow(unittest.TestCase):
                 table = parse_xml(doc.read("word/fontTable.xml"))
                 body = parse_xml(doc.read("word/document.xml"))
                 self.assertIn("\ue001", "".join(body.itertext()))
-                for name, chars in [("HanaMinA", "祖"), ("HanaMinB", "𠛬𣱵")]:
+                self.assertNotIn("待核对", "".join(body.itertext()))
+                self.assertIn("口〓", "".join(body.itertext()))
+                for name, chars in [("HanaMinA", "祖捨報"), ("HanaMinB", "𠛬𣱵𨯳")]:
                     entry = next(e for e in table if e.get(qn("w:name")) == name)
                     key = UUID(
                         entry.find(qn("w:embedRegular")).get(qn("w:fontKey"))
